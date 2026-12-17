@@ -1,3 +1,5 @@
+import { DEFAULT_PRICING } from '../engine/woodCalculator';
+
 /**
  * Local PWA Storage Service (localStorage)
  * Designed with a clean repository interface so Firebase/Firestore can be plugged in later
@@ -6,11 +8,13 @@
 
 const PROJECTS_KEY = 'atelier_carpinteria_projects_v1';
 const STUDIO_META_KEY = 'atelier_carpinteria_meta_v1';
+const PRICING_KEY = 'atelier_carpinteria_pricing_v1';
 
 const DEFAULT_META = {
   workshopName: 'Atelier Carpintería',
   clientName: 'Cliente Muestra',
   projectCode: 'PRJ-001',
+  workshopContact: 'WhatsApp / Teléfono del taller',
 };
 
 export function loadStudioMeta() {
@@ -26,6 +30,24 @@ export function loadStudioMeta() {
 export function saveStudioMeta(meta) {
   try {
     localStorage.setItem(STUDIO_META_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function loadPricingConfig() {
+  try {
+    const raw = localStorage.getItem(PRICING_KEY);
+    if (!raw) return { ...DEFAULT_PRICING };
+    return { ...DEFAULT_PRICING, ...JSON.parse(raw) };
+  } catch {
+    return { ...DEFAULT_PRICING };
+  }
+}
+
+export function savePricingConfig(pricing) {
+  try {
+    localStorage.setItem(PRICING_KEY, JSON.stringify(pricing));
   } catch {
     // Ignore storage quota errors gracefully
   }
@@ -75,7 +97,7 @@ export function deleteSavedProject(id) {
 export function downloadProjectJson(config, meta) {
   const payload = {
     app: 'atelier-carpinteria-pwa',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     meta,
     config,

@@ -17,6 +17,8 @@ import { applyPromptToFurniture } from './engine/promptParser';
 import {
   loadStudioMeta,
   saveStudioMeta,
+  loadPricingConfig,
+  savePricingConfig,
   listSavedProjects,
   saveProject,
   deleteSavedProject,
@@ -29,8 +31,8 @@ export default function App() {
   const [history, setHistory] = useState([]);
   const [future, setFuture] = useState([]);
 
-  const [viewMode, setViewMode] = useState('realistic'); // 'realistic' | 'technical'
-  const [activeTab, setActiveTab] = useState('general'); // 'general' | 'legs' | 'modules' | 'carving'
+  const [viewMode, setViewMode] = useState('realistic');
+  const [activeTab, setActiveTab] = useState('general');
   const [selectedPart, setSelectedPart] = useState(null);
   const [openAmount, setOpenAmount] = useState(0);
   const [explodeAmount, setExplodeAmount] = useState(0);
@@ -41,10 +43,10 @@ export default function App() {
   const [showProjects, setShowProjects] = useState(false);
 
   const [studioMeta, setStudioMeta] = useState(() => loadStudioMeta());
+  const [pricing, setPricing] = useState(() => loadPricingConfig());
   const [savedProjects, setSavedProjects] = useState(() => listSavedProjects());
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
 
-  // Listen for PWA installability prompt
   useEffect(() => {
     const handler = (e) => {
       e.preventDefault();
@@ -107,7 +109,7 @@ export default function App() {
     const { nextConfig, uiActions, changes, matched } = applyPromptToFurniture(promptText, config);
     if (!matched) {
       setPromptFeedback(
-        'No reconocí parámetros específicos. Probá indicar madera, cantidad de patas, medidas en cm, puertas/cajones o grabado (floral, geométrico, líneas rectas).'
+        'No reconocí parámetros específicos. Probá indicar madera, patas, medidas en cm, módulos asimétricos o grabado (floral, geométrico, líneas rectas).'
       );
       return;
     }
@@ -123,6 +125,11 @@ export default function App() {
   const handleUpdateStudioMeta = (nextMeta) => {
     setStudioMeta(nextMeta);
     saveStudioMeta(nextMeta);
+  };
+
+  const handleUpdatePricing = (nextPricing) => {
+    setPricing(nextPricing);
+    savePricingConfig(nextPricing);
   };
 
   const handleSaveProject = () => {
@@ -165,7 +172,6 @@ export default function App() {
 
   return (
     <div className="studio-shell">
-      {/* Top Architectural Studio Header */}
       <header className="studio-header">
         <div className="brand-group">
           <div className="brand-mark" aria-hidden="true">
@@ -234,7 +240,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Split Workspace */}
       <main className="studio-workspace">
         <section className="stage-column" aria-label="Escenario 3D interactivo">
           <PromptBar
@@ -268,15 +273,19 @@ export default function App() {
           onUpdateConfig={(nextCfg) => commitConfig(nextCfg, true)}
           onSelectPreset={handleSelectPreset}
           activePresetId={activePresetId}
+          pricing={pricing}
+          onChangePricing={handleUpdatePricing}
+          studioMeta={studioMeta}
+          onNotify={showToast}
         />
       </main>
 
-      {/* Modals & Drawers */}
       {showExport && (
         <ExportModal
           config={config}
           studioMeta={studioMeta}
           onChangeStudioMeta={handleUpdateStudioMeta}
+          pricing={pricing}
           openAmount={openAmount}
           onClose={() => setShowExport(false)}
           onNotify={showToast}

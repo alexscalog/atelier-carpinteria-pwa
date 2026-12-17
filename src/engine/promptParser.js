@@ -232,10 +232,11 @@ export function applyPromptToFurniture(promptText, currentConfig) {
     changes.push('Relieve suave');
   }
 
-  // 5. Doors, Drawers, Glass Doors, Shelves
+  // 5. Doors, Drawers, Glass Doors, Shelves & Asymmetric Layout
   const colsMatch = text.match(/\b([1-4])\s*(?:columnas|modulos|cuerpos)\b/);
   if (colsMatch) {
     next.layout.columns = parseInt(colsMatch[1], 10);
+    next.layout.columnWeights = Array.from({ length: next.layout.columns }, () => 1);
     next.layout.modules = resizeModules(next.layout.modules, next.layout.columns, next.layout.rows);
     changes.push(`${next.layout.columns} columnas`);
   }
@@ -246,6 +247,8 @@ export function applyPromptToFurniture(promptText, currentConfig) {
     const isGlass = /\b(vidrio|vidriadas|cristal)\b/.test(text);
     next.layout.columns = count;
     next.layout.rows = 1;
+    next.layout.columnWeights = Array.from({ length: count }, () => 1);
+    next.layout.rowWeights = [1];
     next.layout.modules = buildDefaultModules(count, 1, isGlass ? 'glass_pair' : 'doors_pair');
     changes.push(`${count} puertas${isGlass ? ' vidriadas' : ''}`);
   } else if (/\bpuertas\s+(?:de\s+)?vidrio\b|\bpuertas\s+vidriadas\b/.test(text)) {
@@ -257,6 +260,7 @@ export function applyPromptToFurniture(promptText, currentConfig) {
     changes.push('Puertas vidriadas');
   } else if (/\btodo(?:s)?\s+cajones\b|\bsolo\s+cajones\b/.test(text)) {
     next.layout.rows = Math.max(2, next.layout.rows);
+    next.layout.rowWeights = Array.from({ length: next.layout.rows }, () => 1);
     next.layout.modules = buildDefaultModules(next.layout.columns, next.layout.rows, 'drawer');
     changes.push('Configuración completa de cajones');
   } else {
@@ -265,13 +269,42 @@ export function applyPromptToFurniture(promptText, currentConfig) {
       const n = parseInt(drawersCountMatch[1], 10);
       if (n <= 4 && next.layout.columns === 1) {
         next.layout.rows = n;
+        next.layout.rowWeights = Array.from({ length: n }, () => 1);
         next.layout.modules = buildDefaultModules(1, n, 'drawer');
       } else {
         next.layout.rows = Math.min(4, Math.max(2, n <= 3 ? n : 3));
+        next.layout.rowWeights = Array.from({ length: next.layout.rows }, () => 1);
         next.layout.modules = buildDefaultModules(next.layout.columns, next.layout.rows, 'drawer');
       }
       changes.push(`${next.layout.rows} filas de cajones`);
     }
+  }
+
+  // Asymmetric proportions via prompt
+  if (/\bcentro\s+mas\s+ancho\b|\bcolumna\s+central\s+mas\s+ancha\b|\bmodulo\s+central\s+mas\s+ancho\b/.test(text)) {
+    if (next.layout.columns === 3) {
+      next.layout.columnWeights = [0.75, 1.5, 0.75];
+      changes.push('Columna central ancha (25/50/25)');
+    } else if (next.layout.columns === 4) {
+      next.layout.columnWeights = [0.75, 1.25, 1.25, 0.75];
+      changes.push('Columnas centrales anchas');
+    }
+  } else if (/\basimetric[oa]s?\b/.test(text)) {
+    if (next.layout.columns === 2) next.layout.columnWeights = [0.7, 1.3];
+    else if (next.layout.columns === 3) next.layout.columnWeights = [0.8, 1.4, 0.8];
+    if (next.layout.rows >= 2) {
+      next.layout.rowWeights = next.layout.rowWeights.map((_, idx) => (idx === 0 ? 0.65 : 1.15));
+    }
+    changes.push('Proporciones asimétricas');
+  } else if (/\bcajon(?:es)?\s+superior(?:es)?\s+(?:fino|finos|chico|chicos|angosto|bajo)\b/.test(text)) {
+    if (next.layout.rows >= 2) {
+      next.layout.rowWeights = Array.from({ length: next.layout.rows }, (_, idx) => (idx === 0 ? 0.55 : 1.2));
+      changes.push('Fila superior más fina');
+    }
+  } else if (/\bmodulos\s+iguales\b|\bsimetric[oa]s?\b/.test(text)) {
+    next.layout.columnWeights = Array.from({ length: next.layout.columns }, () => 1);
+    next.layout.rowWeights = Array.from({ length: next.layout.rows }, () => 1);
+    changes.push('Módulos simétricos iguales');
   }
 
   if (/\bestantes?\s+abiertos?\b|\bnichos?\s+abiertos?\b/.test(text)) {

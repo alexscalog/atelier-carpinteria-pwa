@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { buildFurniture3D } from './buildFurniture3D';
-import { getTechnicalSpecs, getWoodById } from '../model/furnitureSchema';
+import { getTechnicalSpecs, getWoodById, getLayoutMetrics } from '../model/furnitureSchema';
+import { calculateWoodAndQuote, formatMoney } from './woodCalculator';
 
 /**
- * Triggers a browser download for a canvas or data URL.
+ * Triggers a browser download for a data URL or Blob URL.
  */
 function downloadDataUrl(dataUrl, filename) {
   const a = document.createElement('a');
@@ -27,7 +28,10 @@ function slugify(str) {
  * Renders an offscreen Three.js snapshot of the furniture from an exact camera angle,
  * either in 'realistic' studio lighting or 'technical' 3D CAD blueprint style.
  */
-function renderOffscreenView(config, { width = 1200, height = 900, mode = 'realistic', cameraPreset = '3/4', openAmount = 0, explodeAmount = 0 }) {
+function renderOffscreenView(
+  config,
+  { width = 1200, height = 900, mode = 'realistic', cameraPreset = '3/4', openAmount = 0, explodeAmount = 0 }
+) {
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     preserveDrawingBuffer: true,
@@ -43,7 +47,6 @@ function renderOffscreenView(config, { width = 1200, height = 900, mode = 'reali
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(mode === 'realistic' ? 0xf2ede4 : 0xffffff);
 
-  // Build furniture mesh
   const furniture = buildFurniture3D(config, {
     mode,
     selectedPart: null,
@@ -52,7 +55,6 @@ function renderOffscreenView(config, { width = 1200, height = 900, mode = 'reali
   });
   scene.add(furniture);
 
-  // Measure bounding box to frame camera accurately
   const box = new THREE.Box3().setFromObject(furniture);
   const center = new THREE.Vector3();
   const size = new THREE.Vector3();
@@ -61,7 +63,6 @@ function renderOffscreenView(config, { width = 1200, height = 900, mode = 'reali
   const maxDim = Math.max(size.x, size.y, size.z, 0.8);
 
   if (mode === 'realistic') {
-    // Studio lighting rig
     const hemi = new THREE.HemisphereLight(0xfffaf2, 0xd8cec0, 1.05);
     scene.add(hemi);
 
@@ -85,7 +86,6 @@ function renderOffscreenView(config, { width = 1200, height = 900, mode = 'reali
     rim.position.set(0.4, 2.2, -3.2);
     scene.add(rim);
 
-    // Soft shadow ground plane
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(12, 12),
       new THREE.ShadowMaterial({ opacity: 0.16 })
@@ -95,7 +95,6 @@ function renderOffscreenView(config, { width = 1200, height = 900, mode = 'reali
     floor.receiveShadow = true;
     scene.add(floor);
   } else {
-    // Even crisp studio illumination for 3D CAD technical view
     const amb = new THREE.AmbientLight(0xffffff, 1.5);
     scene.add(amb);
     const dir = new THREE.DirectionalLight(0xffffff, 0.55);
@@ -105,7 +104,6 @@ function renderOffscreenView(config, { width = 1200, height = 900, mode = 'reali
 
   let camera;
   if (mode === 'technical' || cameraPreset === 'isometric') {
-    // Orthographic true isometric camera for 3D technical blueprints!
     const aspect = width / height;
     const frustumH = maxDim * 1.38;
     camera = new THREE.OrthographicCamera(
@@ -132,7 +130,6 @@ function renderOffscreenView(config, { width = 1200, height = 900, mode = 'reali
       camera.position.set(center.x - dist * 0.55, center.y + dist * 0.32, center.z + dist * 0.92);
       camera.lookAt(center);
     } else {
-      // '3/4' classic presentation angle
       camera.position.set(center.x + dist * 0.65, center.y + dist * 0.3, center.z + dist * 0.88);
       camera.lookAt(center);
     }
@@ -141,7 +138,6 @@ function renderOffscreenView(config, { width = 1200, height = 900, mode = 'reali
   renderer.render(scene, camera);
   const dataUrl = renderer.domElement.toDataURL('image/png');
 
-  // Cleanup GPU resources
   scene.traverse((obj) => {
     if (obj.geometry) obj.geometry.dispose();
     if (obj.material) {
@@ -161,6 +157,30 @@ function loadImage(src) {
     img.onerror = reject;
     img.src = src;
   });
+}
+
+function openPrintWindow(dataUrl, title, orientation = 'landscape', fallbackFilename = 'documento.png') {
+  const win = window.open('', '_blank');
+  if (!win) {
+    downloadDataUrl(dataUrl, fallbackFilename);
+    return false;
+  }
+  win.document.write(`<!doctype html>
+  <html lang="es">
+    <head>
+      <title>${title}</title>
+      <style>
+        @page { size: A4 ${orientation}; margin: 6mm; }
+        body { margin: 0; display: flex; align-items: center; justify-content: center; background: #fff; }
+        img { width: 100%; height: auto; max-height: 100vh; object-fit: contain; }
+      </style>
+    </head>
+    <body>
+      <img src="${dataUrl}" onload="setTimeout(() => window.print(), 220)" />
+    </body>
+  </html>`);
+  win.document.close();
+  return true;
 }
 
 /**
@@ -187,7 +207,6 @@ export async function exportRealisticSingleView(config, meta, { openAmount = 0 }
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0);
 
-  // Subtle architectural footer strip
   ctx.fillStyle = '#fcfaf6';
   ctx.fillRect(0, 1280, canvas.width, 120);
   ctx.strokeStyle = 'rgba(34, 28, 22, 0.14)';
@@ -242,11 +261,9 @@ export async function exportRealisticPresentationBoard(config, meta) {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // Warm parchment background
   ctx.fillStyle = '#f7f4ee';
   ctx.fillRect(0, 0, W, H);
 
-  // Header
   ctx.fillStyle = '#221c16';
   ctx.font = '700 48px Georgia, serif';
   ctx.fillText(config.name || 'Propuesta de Diseño', 70, 92);
@@ -259,7 +276,6 @@ export async function exportRealisticPresentationBoard(config, meta) {
     130
   );
 
-  // Top right dimensions badge
   ctx.textAlign = 'right';
   ctx.fillStyle = '#5c3a21';
   ctx.font = '700 28px monospace';
@@ -269,7 +285,6 @@ export async function exportRealisticPresentationBoard(config, meta) {
   ctx.fillText('Ancho × Alto Total × Profundidad', W - 70, 126);
   ctx.textAlign = 'left';
 
-  // Hairline divider
   ctx.strokeStyle = 'rgba(34,28,22,0.16)';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -277,7 +292,6 @@ export async function exportRealisticPresentationBoard(config, meta) {
   ctx.lineTo(W - 70, 158);
   ctx.stroke();
 
-  // 2×2 Grid of realistic views
   const cards = [
     { img: img34, title: '01 · PERSPECTIVA PRINCIPAL 3/4', x: 70, y: 186 },
     { img: imgFront, title: '02 · VISTA FRONTAL', x: 1210, y: 186 },
@@ -291,7 +305,6 @@ export async function exportRealisticPresentationBoard(config, meta) {
     ctx.lineWidth = 2;
     ctx.strokeRect(c.x, c.y, 1120, 680);
 
-    // Subtle label pill
     ctx.fillStyle = 'rgba(252, 250, 246, 0.92)';
     ctx.fillRect(c.x + 18, c.y + 18, 410, 38);
     ctx.fillStyle = '#221c16';
@@ -299,7 +312,6 @@ export async function exportRealisticPresentationBoard(config, meta) {
     ctx.fillText(c.title, c.x + 32, c.y + 43);
   });
 
-  // Material & spec footer strip
   const fy = 1612;
   ctx.fillStyle = wood.baseColor;
   ctx.beginPath();
@@ -326,9 +338,6 @@ export async function exportRealisticPresentationBoard(config, meta) {
   downloadDataUrl(canvas.toDataURL('image/png'), `${slugify(config.name)}-presentacion-cliente.png`);
 }
 
-/**
- * Helper to draw an architectural dimension line (cota) on a 2D blueprint canvas.
- */
 function drawDimensionLine(ctx, x1, y1, x2, y2, label, offset = 26, vertical = false) {
   ctx.save();
   ctx.strokeStyle = '#5c3a21';
@@ -337,7 +346,6 @@ function drawDimensionLine(ctx, x1, y1, x2, y2, label, offset = 26, vertical = f
 
   if (!vertical) {
     const dy = y1 + offset;
-    // Extension lines
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x1, dy + Math.sign(offset) * 8);
@@ -345,13 +353,11 @@ function drawDimensionLine(ctx, x1, y1, x2, y2, label, offset = 26, vertical = f
     ctx.lineTo(x2, dy + Math.sign(offset) * 8);
     ctx.stroke();
 
-    // Main line
     ctx.beginPath();
     ctx.moveTo(x1, dy);
     ctx.lineTo(x2, dy);
     ctx.stroke();
 
-    // Architectural 45° tick marks
     [x1, x2].forEach((tx) => {
       ctx.beginPath();
       ctx.moveTo(tx - 6, dy + 6);
@@ -359,7 +365,6 @@ function drawDimensionLine(ctx, x1, y1, x2, y2, label, offset = 26, vertical = f
       ctx.stroke();
     });
 
-    // Label pill
     const midX = (x1 + x2) / 2;
     ctx.font = '600 18px monospace';
     const tw = ctx.measureText(label).width + 14;
@@ -408,11 +413,10 @@ function drawDimensionLine(ctx, x1, y1, x2, y2, label, offset = 26, vertical = f
 }
 
 /**
- * Draws accurate 2D Orthogonal Elevations (Alzado Frontal, Perfil Lateral, Planta Superior)
- * with exact cm dimensions onto the technical sheet canvas.
+ * Draws accurate 2D Orthogonal Elevations (supports asymmetric columns & rows!)
  */
 function drawOrthogonalProjections(ctx, config, specs, boxX, boxY, boxW, boxH) {
-  // Compute uniform scale in px/cm so Front, Side, and Plan share one exact architectural scale!
+  const metrics = getLayoutMetrics(config);
   const maxSpanX = specs.totalWidth + specs.totalDepth + 55;
   const maxSpanY = specs.totalHeight + specs.totalDepth + 50;
   const pxPerCm = Math.min((boxW - 150) / maxSpanX, (boxH - 130) / maxSpanY);
@@ -426,50 +430,51 @@ function drawOrthogonalProjections(ctx, config, specs, boxX, boxY, boxW, boxH) {
   const topDPx = specs.totalDepth * pxPerCm;
   const totalHPx = specs.totalHeight * pxPerCm;
 
-  // --- A. FRONT ELEVATION (Alzado Frontal) ---
+  // --- A. FRONT ELEVATION ---
   const fx = boxX + 90;
   const fyBottom = boxY + 62 + totalHPx;
   const bodyX = fx + (topWPx - wPx) / 2;
+  const bodyCenterX = bodyX + wPx / 2;
   const bodyTopY = fyBottom - legPx - bhPx;
 
   ctx.strokeStyle = '#1c1814';
   ctx.lineWidth = 2.2;
 
-  // Top
   ctx.fillStyle = '#f6f3ec';
   ctx.fillRect(fx, bodyTopY - topTPx, topWPx, topTPx);
   ctx.strokeRect(fx, bodyTopY - topTPx, topWPx, topTPx);
 
-  // Carcass
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(bodyX, bodyTopY, wPx, bhPx);
   ctx.strokeRect(bodyX, bodyTopY, wPx, bhPx);
 
-  // Modules (drawers / doors / glass / open shelves)
+  // Asymmetric modules drawn to exact scale
   const tPx = config.thickness * pxPerCm;
-  const cols = config.layout.columns;
-  const rows = config.layout.rows;
-  const innerW = wPx - tPx * 2;
-  const innerH = bhPx - tPx;
-  const colW = innerW / cols;
-  const rowH = innerH / rows;
+  const innerTopY = bodyTopY;
+
+  // Precompute top Y offset of each row from bodyTopY
+  const rowTopOffsets = [];
+  let accY = 0;
+  for (let r = 0; r < metrics.rows; r++) {
+    rowTopOffsets.push(accY);
+    accY += metrics.rowHeights[r] * pxPerCm;
+  }
 
   (config.layout.modules || []).forEach((m) => {
-    const mx = bodyX + tPx + m.col * colW + 2;
-    const my = bodyTopY + m.row * rowH + 2;
-    const mw = colW - 4;
-    const mh = rowH - 4;
+    const mx = bodyCenterX + metrics.colLefts[m.col] * pxPerCm + 2;
+    const my = innerTopY + rowTopOffsets[m.row] + 2;
+    const mw = metrics.colWidths[m.col] * pxPerCm - 4;
+    const mh = metrics.rowHeights[m.row] * pxPerCm - 4;
+
     ctx.strokeStyle = '#2d2620';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(mx, my, mw, mh);
 
     if (m.type === 'drawer') {
       ctx.strokeRect(mx + 5, my + 5, Math.max(4, mw - 10), Math.max(4, mh - 10));
-      // Handle center dot
       ctx.fillStyle = '#1c1814';
       ctx.fillRect(mx + mw / 2 - 8, my + mh / 2 - 2, 16, 4);
     } else if (m.type.startsWith('door_') || m.type.startsWith('glass_')) {
-      // Hinge swing dashed triangle indicator (standard carpentry blueprint notation!)
       ctx.save();
       ctx.setLineDash([5, 5]);
       ctx.strokeStyle = '#8b7b6b';
@@ -487,7 +492,6 @@ function drawOrthogonalProjections(ctx, config, specs, boxX, boxY, boxW, boxH) {
         ctx.strokeRect(mx + 8, my + 8, Math.max(4, mw - 16), Math.max(4, mh - 16));
       }
     } else if (m.type === 'open') {
-      // Internal shelves
       ctx.strokeStyle = '#4e3424';
       for (let s = 1; s <= (m.shelves || 0); s++) {
         const sy = my + (mh * s) / (m.shelves + 1);
@@ -523,7 +527,6 @@ function drawOrthogonalProjections(ctx, config, specs, boxX, boxY, boxW, boxH) {
     }
   }
 
-  // Front elevation labels & dimensions
   drawDimensionLine(ctx, fx, bodyTopY - topTPx, fx + topWPx, bodyTopY - topTPx, `${specs.totalWidth} cm`, -28, false);
   drawDimensionLine(ctx, fx, bodyTopY - topTPx, fx, fyBottom, `${specs.totalHeight} cm`, -44, true);
   drawDimensionLine(ctx, fx + topWPx, fyBottom - legPx, fx + topWPx, fyBottom, `${specs.legHeight} cm`, 26, true);
@@ -533,7 +536,7 @@ function drawOrthogonalProjections(ctx, config, specs, boxX, boxY, boxW, boxH) {
   ctx.font = '700 17px monospace';
   ctx.fillText('ALZADO FRONTAL', fx, fyBottom + 34);
 
-  // --- B. SIDE PROFILE (Perfil Lateral) ---
+  // --- B. SIDE PROFILE ---
   const sx = fx + topWPx + 115;
   const sBodyX = sx + (topDPx - dPx) / 2;
 
@@ -571,7 +574,7 @@ function drawOrthogonalProjections(ctx, config, specs, boxX, boxY, boxW, boxH) {
   ctx.font = '700 17px monospace';
   ctx.fillText('PERFIL LATERAL', sx, fyBottom + 34);
 
-  // --- C. TOP PLAN VIEW (Planta Superior + Proyección de Patas) ---
+  // --- C. TOP PLAN VIEW ---
   const py = fyBottom + 90;
   ctx.strokeStyle = '#1c1814';
   ctx.lineWidth = 2.2;
@@ -579,14 +582,12 @@ function drawOrthogonalProjections(ctx, config, specs, boxX, boxY, boxW, boxH) {
   ctx.fillRect(fx, py, topWPx, topDPx);
   ctx.strokeRect(fx, py, topWPx, topDPx);
 
-  // Dashed carcass footprint
   ctx.save();
   ctx.setLineDash([6, 4]);
   ctx.strokeStyle = '#6c5f52';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(bodyX, py + (topDPx - dPx) / 2, wPx, dPx);
 
-  // Foot positions projected in plan
   if (config.legs.count > 0) {
     const countRow = config.legs.count / 2;
     const inset = Math.max(config.legs.thickness * pxPerCm * 0.9, 10);
@@ -615,7 +616,6 @@ function drawOrthogonalProjections(ctx, config, specs, boxX, boxY, boxW, boxH) {
 
 /**
  * EXPORT 2: Complete 3D Technical Blueprint Sheet (A4 Landscape HD PNG or Print-to-PDF)
- * Combines 3D Isometric CAD view + True-scale Orthogonal Elevations + Carpentry Specs + Workshop Title Block.
  */
 export async function generateTechnicalBlueprintDataUrl(config, meta, { explodeAmount = 0 } = {}) {
   const specs = getTechnicalSpecs(config);
@@ -636,31 +636,26 @@ export async function generateTechnicalBlueprintDataUrl(config, meta, { explodeA
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // Crisp architectural drawing paper background
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
 
-  // Outer blueprint double border
   ctx.strokeStyle = '#1c1814';
   ctx.lineWidth = 4;
   ctx.strokeRect(42, 42, W - 84, H - 84);
   ctx.lineWidth = 1.2;
   ctx.strokeRect(52, 52, W - 104, H - 104);
 
-  // Vertical split between Left (Orthogonal 2D Plans) and Right (3D Isometric CAD + Title Block)
   const splitX = 1280;
   ctx.beginPath();
   ctx.moveTo(splitX, 52);
   ctx.lineTo(splitX, H - 52);
   ctx.stroke();
 
-  // --- LEFT HALF: Orthogonal Plans ---
   ctx.fillStyle = '#1c1814';
   ctx.font = '700 22px monospace';
   ctx.fillText('VISTAS ORTOGONALES ACOTADAS (cm)', 82, 98);
   drawOrthogonalProjections(ctx, config, specs, 76, 128, splitX - 110, H - 220);
 
-  // --- RIGHT HALF TOP: 3D Isometric Technical Drawing ---
   ctx.fillStyle = '#1c1814';
   ctx.font = '700 22px monospace';
   ctx.fillText(
@@ -671,7 +666,6 @@ export async function generateTechnicalBlueprintDataUrl(config, meta, { explodeA
 
   ctx.drawImage(isoImg, splitX + 30, 120, 1100, 990);
 
-  // Subtle 3D callout summary under isometric
   ctx.fillStyle = '#5c3a21';
   ctx.font = '600 18px monospace';
   ctx.fillText(
@@ -680,7 +674,6 @@ export async function generateTechnicalBlueprintDataUrl(config, meta, { explodeA
     1126
   );
 
-  // --- RIGHT HALF BOTTOM: Specs Table + Workshop Title Block (Rótulo) ---
   const boxTop = 1158;
   ctx.strokeStyle = '#1c1814';
   ctx.lineWidth = 2;
@@ -696,23 +689,27 @@ export async function generateTechnicalBlueprintDataUrl(config, meta, { explodeA
   const specRows = [
     ['Medidas totales', `${specs.totalWidth} × ${specs.totalHeight} × ${specs.totalDepth} cm`],
     ['Cuerpo / Espesor placa', `${specs.bodyWidth} × ${specs.bodyHeight} × ${specs.bodyDepth} cm  (e = ${config.thickness} cm)`],
-    ['Patas / Apoyo', config.legs.count === 0 ? 'Zócalo cerrado (8 cm)' : `${config.legs.count} patas ${specs.legStyleName} · H ${config.legs.height} cm · Incl. ${config.legs.tilt}°`],
-    ['Distribución', `${config.layout.columns} col × ${config.layout.rows} filas (${specs.drawerCount} cajones, ${specs.doorCount} puertas, ${specs.glassCount} vidr., ${specs.shelfCount} estantes)`],
+    ['Anchos de columnas', `${specs.colWidths.join(' / ')} cm`],
+    ['Altos de filas', `${specs.rowHeights.join(' / ')} cm`],
+    [
+      'Patas / Apoyo',
+      config.legs.count === 0
+        ? 'Zócalo cerrado (8 cm)'
+        : `${config.legs.count} patas ${specs.legStyleName} · H ${config.legs.height} cm · Incl. ${config.legs.tilt}°`,
+    ],
     ['Madera y acabado', `${specs.woodName}${config.topWood !== 'same' ? ` / Tapa ${specs.topWoodName}` : ''} (${config.finishSheen})`],
-    ['Tallado / Grabado', `${specs.carvingName} (Escala ${Math.round(config.carving.scale * 100)}%, Ángulo ${config.carving.rotation}°)`],
-    ['Herrajes', specs.hardwareName],
+    ['Tallado / Herrajes', `${specs.carvingName} · ${specs.hardwareName}`],
   ];
 
-  ctx.font = '500 16.5px monospace';
+  ctx.font = '500 16px monospace';
   specRows.forEach(([k, v], i) => {
-    const ry = boxTop + 76 + i * 34;
+    const ry = boxTop + 74 + i * 33;
     ctx.fillStyle = '#6c5f52';
     ctx.fillText(`${k}:`, splitX + 34, ry);
     ctx.fillStyle = '#1c1814';
-    ctx.fillText(v, splitX + 310, ry);
+    ctx.fillText(v, splitX + 300, ry);
   });
 
-  // Title Block (Rótulo profesional inferior)
   const titleY = H - 220;
   ctx.strokeStyle = '#1c1814';
   ctx.lineWidth = 2.2;
@@ -750,26 +747,496 @@ export async function exportTechnicalBlueprintPNG(config, meta, options) {
 
 export async function printTechnicalBlueprintPDF(config, meta, options) {
   const dataUrl = await generateTechnicalBlueprintDataUrl(config, meta, options);
-  const win = window.open('', '_blank');
-  if (!win) {
-    // Fallback to PNG download if popups are blocked
-    downloadDataUrl(dataUrl, `${slugify(config.name)}-plano-tecnico-3d.png`);
-    return false;
+  return openPrintWindow(
+    dataUrl,
+    `Plano Técnico 3D — ${config.name || 'Mueble'}`,
+    'landscape',
+    `${slugify(config.name)}-plano-tecnico-3d.png`
+  );
+}
+
+/**
+ * EXPORT 3: Workshop Cutlist & Wood Calculation Sheet (A4 Portrait PNG / PDF + CSV)
+ */
+export function generateWorkshopCutlistDataUrl(config, meta, pricing, { includeInternalCost = true } = {}) {
+  const calc = calculateWoodAndQuote(config, pricing);
+  const specs = getTechnicalSpecs(config);
+
+  const W = 1754;
+  const H = 2480;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer border
+  ctx.strokeStyle = '#1c1814';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(48, 48, W - 96, H - 96);
+
+  // Header Banner
+  ctx.fillStyle = '#f7f4ee';
+  ctx.fillRect(50, 50, W - 100, 170);
+  ctx.strokeStyle = 'rgba(34,28,22,0.18)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(50, 220);
+  ctx.lineTo(W - 50, 220);
+  ctx.stroke();
+
+  ctx.fillStyle = '#5c3a21';
+  ctx.font = '700 20px monospace';
+  ctx.fillText('HOJA DE DESPIECE Y COMPRA DE MADERA — USO INTERNO TALLER', 86, 98);
+
+  ctx.fillStyle = '#221c16';
+  ctx.font = '700 42px Georgia, serif';
+  ctx.fillText(config.name || 'Mueble de Estilo', 86, 152);
+
+  ctx.fillStyle = '#5a4f43';
+  ctx.font = '500 20px sans-serif';
+  ctx.fillText(
+    `${meta.workshopName || 'Atelier Carpintería'}  ·  Cliente: ${meta.clientName || '—'}  ·  ${specs.totalWidth}×${specs.totalHeight}×${specs.totalDepth} cm  ·  ${new Date().toLocaleDateString('es-AR')}`,
+    86,
+    194
+  );
+
+  // Summary KPI Cards
+  const kpiY = 250;
+  const kpiCards = [
+    {
+      label: `MADERA MACIZA (+${calc.summary.wastePct}% merma)`,
+      value: `${calc.summary.bdFtTotalGross} p²`,
+      sub: `Neto: ${calc.summary.bdFtTotalNet} pies tablares`,
+    },
+    {
+      label: `SUPERFICIE / PLACAS (${calc.summary.boardSpec.width}×${calc.summary.boardSpec.length})`,
+      value: `${calc.summary.boardsNeededBody} placa${calc.summary.boardsNeededBody > 1 ? 's' : ''}`,
+      sub: `${calc.summary.areaPanelGross} m² c/ merma · Fondo: ${calc.summary.boardsNeededBack} pl.`,
+    },
+    {
+      label: 'TOTAL PIEZAS A CORTAR',
+      value: `${calc.summary.totalPieces} u.`,
+      sub: `Lustre est.: ${calc.hardware.finishLiters} L (${calc.hardware.finishAreaM2} m²)`,
+    },
+  ];
+
+  const cardW = (W - 172 - 40) / 3;
+  kpiCards.forEach((k, idx) => {
+    const x = 86 + idx * (cardW + 20);
+    ctx.fillStyle = '#faf7f2';
+    ctx.fillRect(x, kpiY, cardW, 126);
+    ctx.strokeStyle = 'rgba(34,28,22,0.18)';
+    ctx.strokeRect(x, kpiY, cardW, 126);
+
+    ctx.fillStyle = '#756759';
+    ctx.font = '700 15px monospace';
+    ctx.fillText(k.label, x + 20, kpiY + 32);
+
+    ctx.fillStyle = '#5c3a21';
+    ctx.font = '700 36px monospace';
+    ctx.fillText(k.value, x + 20, kpiY + 78);
+
+    ctx.fillStyle = '#5a4f43';
+    ctx.font = '500 16px sans-serif';
+    ctx.fillText(k.sub, x + 20, kpiY + 108);
+  });
+
+  // Table 1: Grouped by Thickness (Compra de Madera)
+  let y = 420;
+  ctx.fillStyle = '#221c16';
+  ctx.font = '700 22px monospace';
+  ctx.fillText('1. RESUMEN POR GROSOR Y ESCUADRÍA (COMPRA DE MADERA)', 86, y);
+  y += 22;
+
+  ctx.fillStyle = '#ebe4d8';
+  ctx.fillRect(86, y, W - 172, 40);
+  ctx.fillStyle = '#221c16';
+  ctx.font = '700 16px monospace';
+  ctx.fillText('MADERA / MATERIAL', 102, y + 26);
+  ctx.fillText('ESPESOR FIN.', 620, y + 26);
+  ctx.fillText('BRUTO COM.', 820, y + 26);
+  ctx.fillText('PIEZAS', 1020, y + 26);
+  ctx.fillText('m² c/MERMA', 1180, y + 26);
+  ctx.fillText('p² c/MERMA', 1420, y + 26);
+  y += 40;
+
+  ctx.font = '500 17px monospace';
+  calc.groupsByThickness.forEach((g, idx) => {
+    if (idx % 2 === 1) {
+      ctx.fillStyle = '#faf8f4';
+      ctx.fillRect(86, y, W - 172, 36);
+    }
+    ctx.fillStyle = '#221c16';
+    ctx.fillText(`${g.woodName}${g.isSolidPost ? ' (Patas)' : ''}`, 102, y + 24);
+    ctx.fillText(`${g.thicknessCm} cm`, 620, y + 24);
+    ctx.fillText(g.roughLabel, 820, y + 24);
+    ctx.fillText(`${g.pieceCount}`, 1020, y + 24);
+    ctx.fillText(`${g.areaM2Gross} m²`, 1180, y + 24);
+    ctx.fillStyle = '#5c3a21';
+    ctx.fillText(`${g.bdFtGross} p²`, 1420, y + 24);
+    y += 36;
+  });
+
+  // Table 2: Full Piece-by-Piece Cutlist
+  y += 42;
+  ctx.fillStyle = '#221c16';
+  ctx.font = '700 22px monospace';
+  ctx.fillText('2. LISTA DE CORTES PIEZA POR PIEZA', 86, y);
+  y += 22;
+
+  ctx.fillStyle = '#ebe4d8';
+  ctx.fillRect(86, y, W - 172, 38);
+  ctx.fillStyle = '#221c16';
+  ctx.font = '700 15px monospace';
+  ctx.fillText('PIEZA', 102, y + 24);
+  ctx.fillText('CANT.', 730, y + 24);
+  ctx.fillText('LARGO × ANCHO × ESP. (cm)', 840, y + 24);
+  ctx.fillText('BRUTO', 1240, y + 24);
+  ctx.fillText('m²', 1390, y + 24);
+  ctx.fillText('p² NETO', 1510, y + 24);
+  y += 38;
+
+  ctx.font = '500 15.5px monospace';
+  const maxCutRows = 26;
+  calc.parts.slice(0, maxCutRows).forEach((p, idx) => {
+    if (idx % 2 === 1) {
+      ctx.fillStyle = '#faf8f4';
+      ctx.fillRect(86, y, W - 172, 33);
+    }
+    ctx.fillStyle = '#221c16';
+    const label = p.name.length > 44 ? `${p.name.slice(0, 42)}…` : p.name;
+    ctx.fillText(label, 102, y + 22);
+    ctx.fillText(`${p.qty}`, 742, y + 22);
+    ctx.fillText(`${p.lengthCm} × ${p.widthCm} × ${p.thicknessCm}`, 840, y + 22);
+    ctx.fillText(p.roughLabel, 1240, y + 22);
+    ctx.fillText(`${p.areaM2}`, 1390, y + 22);
+    ctx.fillText(`${p.bdFtNet}`, 1510, y + 22);
+    y += 33;
+  });
+
+  if (calc.parts.length > maxCutRows) {
+    ctx.fillStyle = '#756759';
+    ctx.font = 'italic 15px sans-serif';
+    ctx.fillText(`+ ${calc.parts.length - maxCutRows} piezas adicionales (ver exportación CSV completa).`, 102, y + 22);
+    y += 32;
   }
-  win.document.write(`<!doctype html>
-  <html lang="es">
-    <head>
-      <title>Plano Técnico 3D — ${config.name || 'Mueble'}</title>
-      <style>
-        @page { size: A4 landscape; margin: 6mm; }
-        body { margin: 0; display: flex; align-items: center; justify-content: center; background: #fff; }
-        img { width: 100%; height: auto; max-height: 100vh; object-fit: contain; }
-      </style>
-    </head>
-    <body>
-      <img src="${dataUrl}" onload="setTimeout(() => window.print(), 200)" />
-    </body>
-  </html>`);
-  win.document.close();
-  return true;
+
+  // Bottom Section: Hardware Shopping List + Internal Cost Summary
+  const footY = Math.max(y + 42, H - 420);
+  ctx.strokeStyle = 'rgba(34,28,22,0.22)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(86, footY);
+  ctx.lineTo(W - 86, footY);
+  ctx.stroke();
+
+  ctx.fillStyle = '#221c16';
+  ctx.font = '700 20px monospace';
+  ctx.fillText('3. HERRAJES, VIDRIO Y LUSTRE', 86, footY + 38);
+
+  const hwLines = [
+    `Correderas telescópicas (${calc.hardware.slideLengthCm} cm): ${calc.hardware.drawerCount} pares`,
+    `Bisagras cazoleta: ${calc.hardware.totalHinges} unidades`,
+    `Tiradores / herrajes (${specs.hardwareName}): ${calc.hardware.totalHandles} unidades`,
+    `Vidrio (puertas vidriadas): ${calc.hardware.glassAreaM2} m²`,
+    `Lustre / laca estimado: ${calc.hardware.finishLiters} L (${calc.hardware.finishAreaM2} m²)`,
+  ];
+  ctx.font = '500 17px sans-serif';
+  hwLines.forEach((line, i) => {
+    ctx.fillStyle = '#3b332b';
+    ctx.fillText(`•  ${line}`, 86, footY + 78 + i * 34);
+  });
+
+  if (includeInternalCost) {
+    const cx = 960;
+    ctx.fillStyle = '#f7f4ee';
+    ctx.fillRect(cx, footY + 18, W - 86 - cx, 270);
+    ctx.strokeStyle = '#5c3a21';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx, footY + 18, W - 86 - cx, 270);
+
+    ctx.fillStyle = '#5c3a21';
+    ctx.font = '700 19px monospace';
+    ctx.fillText('COSTO INTERNO Y MARGEN', cx + 26, footY + 54);
+
+    const cur = calc.quote.currency;
+    const costLines = [
+      ['Madera + placas', formatMoney(calc.quote.woodCost, cur)],
+      ['Herrajes + vidrio + lustre', formatMoney(calc.quote.hardwareCost + calc.quote.glassCost + calc.quote.finishCost, cur)],
+      [`Mano de obra (${calc.quote.laborHours} hs)`, formatMoney(calc.quote.laborCost, cur)],
+      ['Costo total taller', formatMoney(calc.quote.totalWorkshopCost, cur)],
+    ];
+
+    ctx.font = '500 17px monospace';
+    costLines.forEach(([k, v], i) => {
+      const ry = footY + 94 + i * 32;
+      ctx.fillStyle = '#5a4f43';
+      ctx.fillText(k, cx + 26, ry);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#221c16';
+      ctx.fillText(v, W - 112, ry);
+      ctx.textAlign = 'left';
+    });
+
+    ctx.strokeStyle = 'rgba(92,58,33,0.3)';
+    ctx.beginPath();
+    ctx.moveTo(cx + 26, footY + 216);
+    ctx.lineTo(W - 112, footY + 216);
+    ctx.stroke();
+
+    ctx.fillStyle = '#221c16';
+    ctx.font = '700 20px sans-serif';
+    ctx.fillText(`Precio sugerido (+${calc.quote.marginPct}%)`, cx + 26, footY + 256);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#5c3a21';
+    ctx.font = '700 26px monospace';
+    ctx.fillText(formatMoney(calc.quote.clientFinalPrice, cur), W - 112, footY + 258);
+    ctx.textAlign = 'left';
+  }
+
+  return canvas.toDataURL('image/png');
+}
+
+export function exportWorkshopCutlistPNG(config, meta, pricing, options) {
+  const dataUrl = generateWorkshopCutlistDataUrl(config, meta, pricing, options);
+  downloadDataUrl(dataUrl, `${slugify(config.name)}-despiece-madera.png`);
+}
+
+export function printWorkshopCutlistPDF(config, meta, pricing, options) {
+  const dataUrl = generateWorkshopCutlistDataUrl(config, meta, pricing, options);
+  return openPrintWindow(
+    dataUrl,
+    `Despiece de Madera — ${config.name || 'Mueble'}`,
+    'portrait',
+    `${slugify(config.name)}-despiece-madera.png`
+  );
+}
+
+export function exportWorkshopCutlistCSV(config, pricing) {
+  const calc = calculateWoodAndQuote(config, pricing);
+  const header = [
+    'Categoria',
+    'Pieza',
+    'Material',
+    'Cantidad',
+    'Largo_cm',
+    'Ancho_cm',
+    'Espesor_cm',
+    'Bruto_Comercial',
+    'Area_m2',
+    'Pies_Tablares_Neto',
+  ];
+  const rows = calc.parts.map((p) => [
+    p.category,
+    `"${p.name.replace(/"/g, '""')}"`,
+    `"${p.woodName}"`,
+    p.qty,
+    p.lengthCm,
+    p.widthCm,
+    p.thicknessCm,
+    `"${p.roughLabel}"`,
+    p.areaM2,
+    p.bdFtNet,
+  ]);
+  const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  downloadDataUrl(url, `${slugify(config.name)}-despiece.csv`);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * EXPORT 4: Formal Client Quote (Presupuesto PDF / PNG A4 Vertical — NO internal costs exposed!)
+ */
+export async function generateClientQuoteDataUrl(config, meta, pricing) {
+  const calc = calculateWoodAndQuote(config, pricing);
+  const specs = getTechnicalSpecs(config);
+  const wood = getWoodById(config.wood);
+  const topWood = config.topWood === 'same' ? wood : getWoodById(config.topWood);
+
+  const renderUrl = renderOffscreenView(config, {
+    width: 1520,
+    height: 920,
+    mode: 'realistic',
+    cameraPreset: '3/4',
+    openAmount: 0,
+  });
+  const img = await loadImage(renderUrl);
+
+  const W = 1754;
+  const H = 2480;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#fcfaf6';
+  ctx.fillRect(0, 0, W, H);
+
+  // Top Walnut Accent Bar
+  ctx.fillStyle = '#5c3a21';
+  ctx.fillRect(0, 0, W, 24);
+
+  // Header
+  ctx.fillStyle = '#221c16';
+  ctx.font = '700 54px Georgia, serif';
+  ctx.fillText(meta.workshopName || 'Atelier Carpintería', 96, 128);
+
+  ctx.fillStyle = '#756759';
+  ctx.font = '500 21px sans-serif';
+  ctx.fillText(meta.workshopContact || 'Diseño y fabricación de muebles a medida', 96, 166);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#9e7438';
+  ctx.font = '700 22px monospace';
+  ctx.fillText('PRESUPUESTO DE DISEÑO A MEDIDA', W - 96, 108);
+  ctx.fillStyle = '#221c16';
+  ctx.font = '600 21px monospace';
+  ctx.fillText(`N° ${meta.projectCode || 'PRJ-001'}   ·   ${new Date().toLocaleDateString('es-AR')}`, W - 96, 146);
+  ctx.fillStyle = '#5a4f43';
+  ctx.font = '500 20px sans-serif';
+  ctx.fillText(`Cliente: ${meta.clientName || '—'}`, W - 96, 180);
+  ctx.textAlign = 'left';
+
+  ctx.strokeStyle = 'rgba(34,28,22,0.16)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(96, 212);
+  ctx.lineTo(W - 96, 212);
+  ctx.stroke();
+
+  // Furniture Title
+  ctx.fillStyle = '#221c16';
+  ctx.font = '700 42px Georgia, serif';
+  ctx.fillText(config.name || 'Mueble de Estilo Personalizado', 96, 280);
+
+  // Large Realistic Hero Render
+  ctx.drawImage(img, 96, 314, W - 192, 940);
+  ctx.strokeStyle = 'rgba(34,28,22,0.14)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(96, 314, W - 192, 940);
+
+  // Specifications Block
+  let sy = 1320;
+  ctx.fillStyle = '#5c3a21';
+  ctx.font = '700 20px monospace';
+  ctx.fillText('DETALLE DEL MUEBLE DISEÑADO', 96, sy);
+  sy += 36;
+
+  const specItems = [
+    ['Dimensiones exteriores', `${specs.totalWidth} cm (ancho) × ${specs.totalHeight} cm (alto) × ${specs.totalDepth} cm (prof.)`],
+    ['Madera y terminación', `${specs.woodName}${config.topWood !== 'same' ? ` con tapa en ${specs.topWoodName}` : ''} — acabado ${config.finishSheen}`],
+    ['Base / Patas', config.legs.count === 0 ? 'Zócalo cerrado a piso' : `${config.legs.count} patas estilo ${specs.legStyleName} (altura ${config.legs.height} cm)`],
+    ['Distribución interior', `${specs.drawerCount} cajones · ${specs.doorCount} puertas · ${specs.glassCount} puertas vidriadas · ${specs.shelfCount} estantes`],
+    ['Tallado / Grabado', `${specs.carvingName}`],
+    ['Herrajes', `${specs.hardwareName}`],
+  ];
+
+  specItems.forEach(([k, v], idx) => {
+    const ry = sy + idx * 46;
+    ctx.fillStyle = '#756759';
+    ctx.font = '600 20px sans-serif';
+    ctx.fillText(k, 96, ry);
+    ctx.fillStyle = '#221c16';
+    ctx.font = '500 20px sans-serif';
+    ctx.fillText(v, 470, ry);
+    ctx.strokeStyle = 'rgba(34,28,22,0.08)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(96, ry + 14);
+    ctx.lineTo(W - 96, ry + 14);
+    ctx.stroke();
+  });
+
+  // Swatch dots
+  ctx.fillStyle = wood.baseColor;
+  ctx.beginPath();
+  ctx.arc(W - 140, sy + 40, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#221c16';
+  ctx.stroke();
+  if (config.topWood !== 'same') {
+    ctx.fillStyle = topWood.baseColor;
+    ctx.beginPath();
+    ctx.arc(W - 196, sy + 40, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Price Box (clean client-facing total only!)
+  const priceY = 1690;
+  ctx.fillStyle = '#f3ede2';
+  ctx.fillRect(96, priceY, W - 192, 240);
+  ctx.strokeStyle = '#5c3a21';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(96, priceY, W - 192, 240);
+
+  const cur = calc.quote.currency;
+  ctx.fillStyle = '#5a4f43';
+  ctx.font = '700 20px monospace';
+  ctx.fillText('INVERSIÓN TOTAL DEL PROYECTO', 140, priceY + 60);
+
+  ctx.fillStyle = '#221c16';
+  ctx.font = '700 64px Georgia, serif';
+  ctx.fillText(formatMoney(calc.quote.clientFinalPrice, cur), 140, priceY + 140);
+
+  ctx.fillStyle = '#5c3a21';
+  ctx.font = '600 21px sans-serif';
+  ctx.fillText(
+    `Seña para inicio de obra (${calc.quote.depositPct}%): ${formatMoney(calc.quote.depositAmount, cur)}   ·   Saldo contra entrega: ${formatMoney(calc.quote.clientFinalPrice - calc.quote.depositAmount, cur)}`,
+    140,
+    priceY + 196
+  );
+
+  // Commercial Terms
+  const termsY = 2005;
+  ctx.fillStyle = '#221c16';
+  ctx.font = '700 20px monospace';
+  ctx.fillText('CONDICIONES COMERCIALES', 96, termsY);
+
+  ctx.fillStyle = '#4f463c';
+  ctx.font = '500 20px sans-serif';
+  const terms = [
+    `•  Plazo estimado de fabricación: ${calc.quote.deliveryDays} días corridos a partir de la confirmación y seña.`,
+    `•  Validez de este presupuesto: ${calc.quote.validityDays} días corridos desde la fecha de emisión.`,
+    `•  Observaciones: ${calc.quote.quoteNotes || 'Fabricación artesanal a medida según especificaciones aprobadas.'}`,
+  ];
+  terms.forEach((line, i) => {
+    ctx.fillText(line, 96, termsY + 46 + i * 40);
+  });
+
+  // Footer
+  ctx.strokeStyle = 'rgba(34,28,22,0.14)';
+  ctx.beginPath();
+  ctx.moveTo(96, H - 140);
+  ctx.lineTo(W - 96, H - 140);
+  ctx.stroke();
+
+  ctx.fillStyle = '#847667';
+  ctx.font = '500 18px sans-serif';
+  ctx.fillText(
+    `${meta.workshopName || 'Atelier Carpintería'}  ·  Las vetas y tonalidades de la madera natural son únicas en cada pieza.`,
+    96,
+    H - 92
+  );
+
+  return canvas.toDataURL('image/png');
+}
+
+export async function exportClientQuotePNG(config, meta, pricing) {
+  const dataUrl = await generateClientQuoteDataUrl(config, meta, pricing);
+  downloadDataUrl(dataUrl, `${slugify(config.name)}-presupuesto-cliente.png`);
+}
+
+export async function printClientQuotePDF(config, meta, pricing) {
+  const dataUrl = await generateClientQuoteDataUrl(config, meta, pricing);
+  return openPrintWindow(
+    dataUrl,
+    `Presupuesto — ${config.name || 'Mueble'}`,
+    'portrait',
+    `${slugify(config.name)}-presupuesto-cliente.png`
+  );
 }

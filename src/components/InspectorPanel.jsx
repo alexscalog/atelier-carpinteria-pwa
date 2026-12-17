@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { SlidersHorizontal, Footprints, LayoutGrid, Flower2 } from 'lucide-react';
+import { SlidersHorizontal, Footprints, LayoutGrid, Flower2, Calculator } from 'lucide-react';
 import {
   FURNITURE_PRESETS,
   WOOD_MATERIALS,
@@ -12,14 +12,18 @@ import {
   MODULE_TYPES,
   resizeModules,
   buildDefaultModules,
+  getLayoutMetrics,
+  normalizeWeights,
 } from '../model/furnitureSchema';
 import { getCarvingThumbnail } from '../engine/proceduralTextures';
+import CostingTab from './CostingTab';
 
 const TABS = [
   { id: 'general', label: 'General', Icon: SlidersHorizontal },
   { id: 'legs', label: 'Patas', Icon: Footprints },
   { id: 'modules', label: 'Módulos', Icon: LayoutGrid },
   { id: 'carving', label: 'Grabado', Icon: Flower2 },
+  { id: 'costos', label: 'Costos', Icon: Calculator },
 ];
 
 export default function InspectorPanel({
@@ -31,8 +35,11 @@ export default function InspectorPanel({
   onUpdateConfig,
   onSelectPreset,
   activePresetId,
+  pricing,
+  onChangePricing,
+  studioMeta,
+  onNotify,
 }) {
-  // Precompute real procedural thumbnails for every carving pattern once
   const carvingThumbs = useMemo(() => {
     const map = {};
     CARVING_PATTERNS.forEach((p) => {
@@ -40,6 +47,8 @@ export default function InspectorPanel({
     });
     return map;
   }, []);
+
+  const layoutM = useMemo(() => getLayoutMetrics(config), [config]);
 
   const updateField = (key, value) => {
     onUpdateConfig({ ...config, [key]: value });
@@ -59,7 +68,6 @@ export default function InspectorPanel({
     });
   };
 
-  // Individual leg override support when a specific leg is clicked in 3D
   const selectedLegId =
     selectedPart?.type === 'legs' && selectedPart?.id && selectedPart.id !== 'plinth'
       ? selectedPart.id
@@ -88,7 +96,6 @@ export default function InspectorPanel({
     updateLegs({ overrides: nextOv });
   };
 
-  // Selected module in Módulos tab
   const activeModuleId =
     selectedPart?.type === 'module' && selectedPart?.id
       ? selectedPart.id
@@ -109,15 +116,67 @@ export default function InspectorPanel({
   };
 
   const changeGrid = (columns, rows) => {
+    const prevColW = normalizeWeights(config.layout.columnWeights, config.layout.columns);
+    const prevRowW = normalizeWeights(config.layout.rowWeights, config.layout.rows);
+    const nextColW = Array.from({ length: columns }, (_, i) => prevColW[i] ?? 1);
+    const nextRowW = Array.from({ length: rows }, (_, i) => prevRowW[i] ?? 1);
     onUpdateConfig({
       ...config,
       layout: {
         columns,
         rows,
+        columnWeights: nextColW,
+        rowWeights: nextRowW,
         modules: resizeModules(config.layout.modules || [], columns, rows),
       },
     });
   };
+
+  const updateColumnWeight = (colIdx, weight) => {
+    const nextW = [...layoutM.colWeights];
+    nextW[colIdx] = weight;
+    onUpdateConfig({
+      ...config,
+      layout: { ...config.layout, columnWeights: nextW },
+    });
+  };
+
+  const updateRowWeight = (rowIdx, weight) => {
+    const nextW = [...layoutM.rowWeights];
+    nextW[rowIdx] = weight;
+    onUpdateConfig({
+      ...config,
+      layout: { ...config.layout, rowWeights: nextW },
+    });
+  };
+
+  const applyAsymmetricPreset = (presetType) => {
+    const c = config.layout.columns;
+    const r = config.layout.rows;
+    let colWeights = Array.from({ length: c }, () => 1);
+    let rowWeights = Array.from({ length: r }, () => 1);
+
+    if (presetType === 'center_wide') {
+      if (c === 3) colWeights = [0.75, 1.5, 0.75];
+      else if (c === 4) colWeights = [0.75, 1.25, 1.25, 0.75];
+      else if (c === 2) colWeights = [0.7, 1.3];
+      rowWeights = [...layoutM.rowWeights];
+    } else if (presetType === 'top_slim') {
+      colWeights = [...layoutM.colWeights];
+      if (r === 2) rowWeights = [0.48, 1.22];
+      else if (r === 3) rowWeights = [0.55, 1.05, 1.35];
+      else if (r === 4) rowWeights = [0.55, 0.85, 1.15, 1.35];
+    }
+
+    onUpdateConfig({
+      ...config,
+      layout: { ...config.layout, columnWeights: colWeights, rowWeights },
+    });
+  };
+
+  // Proportional CSS grid template strings mirroring the real asymmetric proportions!
+  const matrixColsCss = layoutM.colWeights.map((w) => `${w.toFixed(2)}fr`).join(' ');
+  const matrixRowsCss = layoutM.rowWeights.map((w) => `minmax(${Math.round(34 + w * 14)}px, ${w.toFixed(2)}fr)`).join(' ');
 
   return (
     <aside className="inspector-panel" aria-label="Inspector de diseño de mueble">
@@ -132,7 +191,7 @@ export default function InspectorPanel({
             className={`inspector-tab ${activeTab === id ? 'active' : ''}`}
             onClick={() => onTabChange(id)}
           >
-            <Icon size={16} />
+            <Icon size={15} />
             <span>{label}</span>
           </button>
         ))}
@@ -577,7 +636,7 @@ export default function InspectorPanel({
           </>
         )}
 
-        {/* ================= TAB 3: MÓDULOS (PUERTAS, CAJONES, ESTANTES) ================= */}
+        {/* ================= TAB 3: MÓDULOS ASIMÉTRICOS ================= */}
         {activeTab === 'modules' && (
           <>
             <section className="control-section">
@@ -649,6 +708,88 @@ export default function InspectorPanel({
               </div>
             </section>
 
+            {/* Asymmetric Proportions Section */}
+            {(config.layout.columns > 1 || config.layout.rows > 1) && (
+              <section className="control-section">
+                <div className="section-heading">
+                  <span>Proporciones asimétricas</span>
+                </div>
+
+                <div className="seg-grid seg-grid-3">
+                  <button
+                    id="btn-asym-equal"
+                    type="button"
+                    className="seg-btn"
+                    onClick={() => applyAsymmetricPreset('equal')}
+                  >
+                    Iguales
+                  </button>
+                  <button
+                    id="btn-asym-center"
+                    type="button"
+                    className="seg-btn"
+                    disabled={config.layout.columns < 2}
+                    onClick={() => applyAsymmetricPreset('center_wide')}
+                  >
+                    Centro ancho
+                  </button>
+                  <button
+                    id="btn-asym-top-slim"
+                    type="button"
+                    className="seg-btn"
+                    disabled={config.layout.rows < 2}
+                    onClick={() => applyAsymmetricPreset('top_slim')}
+                  >
+                    Fila 1 fina
+                  </button>
+                </div>
+
+                {config.layout.columns > 1 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 2 }}>
+                    {layoutM.colWeights.map((w, ci) => (
+                      <div key={`colw-${ci}`} className="field-row">
+                        <div className="field-header">
+                          <label htmlFor={`slider-col-w-${ci}`}>Ancho Columna {ci + 1}</label>
+                          <span className="field-value">{Math.round(layoutM.colWidths[ci] * 10) / 10} cm</span>
+                        </div>
+                        <input
+                          id={`slider-col-w-${ci}`}
+                          type="range"
+                          min="0.4"
+                          max="2.4"
+                          step="0.05"
+                          value={w}
+                          onChange={(e) => updateColumnWeight(ci, Number(e.target.value))}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {config.layout.rows > 1 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 4 }}>
+                    {layoutM.rowWeights.map((w, ri) => (
+                      <div key={`roww-${ri}`} className="field-row">
+                        <div className="field-header">
+                          <label htmlFor={`slider-row-h-${ri}`}>Alto Fila {ri + 1}</label>
+                          <span className="field-value">{Math.round(layoutM.rowHeights[ri] * 10) / 10} cm</span>
+                        </div>
+                        <input
+                          id={`slider-row-h-${ri}`}
+                          type="range"
+                          min="0.4"
+                          max="2.4"
+                          step="0.05"
+                          value={w}
+                          onChange={(e) => updateRowWeight(ri, Number(e.target.value))}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
             <section className="control-section">
               <h2 className="section-heading">
                 <span>Elegí un módulo para editar</span>
@@ -656,7 +797,8 @@ export default function InspectorPanel({
               <div
                 className="module-matrix"
                 style={{
-                  gridTemplateColumns: `repeat(${config.layout.columns}, 1fr)`,
+                  gridTemplateColumns: matrixColsCss,
+                  gridTemplateRows: matrixRowsCss,
                 }}
               >
                 {Array.from({ length: config.layout.rows }).map((_, r) =>
@@ -679,9 +821,9 @@ export default function InspectorPanel({
                         }
                       >
                         <span>{typeInfo?.short || m.type}</span>
-                        {m.type !== 'drawer' && m.shelves > 0 && (
-                          <span className="module-cell-sub">{m.shelves} est.</span>
-                        )}
+                        <span className="module-cell-sub">
+                          {Math.round(layoutM.colWidths[c])}×{Math.round(layoutM.rowHeights[r])} cm
+                        </span>
                       </button>
                     );
                   })
@@ -913,6 +1055,17 @@ export default function InspectorPanel({
               </>
             )}
           </>
+        )}
+
+        {/* ================= TAB 5: COSTOS, MADERA Y PRESUPUESTO ================= */}
+        {activeTab === 'costos' && (
+          <CostingTab
+            config={config}
+            pricing={pricing}
+            onChangePricing={onChangePricing}
+            studioMeta={studioMeta}
+            onNotify={onNotify}
+          />
         )}
       </div>
     </aside>

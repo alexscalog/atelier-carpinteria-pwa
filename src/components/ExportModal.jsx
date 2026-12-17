@@ -1,22 +1,38 @@
 import React, { useState } from 'react';
-import { X, Camera, Images, Ruler, Printer, Loader2 } from 'lucide-react';
+import {
+  X,
+  Camera,
+  Images,
+  Ruler,
+  Printer,
+  Loader2,
+  ReceiptText,
+  FileSpreadsheet,
+} from 'lucide-react';
 import {
   exportRealisticSingleView,
   exportRealisticPresentationBoard,
   exportTechnicalBlueprintPNG,
   printTechnicalBlueprintPDF,
+  exportWorkshopCutlistPNG,
+  printWorkshopCutlistPDF,
+  exportWorkshopCutlistCSV,
+  exportClientQuotePNG,
+  printClientQuotePDF,
 } from '../engine/exporters';
 
 export default function ExportModal({
   config,
   studioMeta,
   onChangeStudioMeta,
+  pricing,
   openAmount,
   onClose,
   onNotify,
 }) {
   const [busyKey, setBusyKey] = useState(null);
   const [explodeBlueprint, setExplodeBlueprint] = useState(false);
+  const [includeInternalCost, setIncludeInternalCost] = useState(true);
 
   const runExport = async (key, fn, successMsg) => {
     setBusyKey(key);
@@ -33,10 +49,10 @@ export default function ExportModal({
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
-      <div className="modal-card">
+      <div className="modal-card" style={{ maxWidth: 620 }}>
         <div className="modal-header">
           <h2 id="export-modal-title" className="modal-title">
-            Exportar Vistas y Planos 3D
+            Exportar Vistas, Planos y Presupuesto
           </h2>
           <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Cerrar">
             <X size={18} />
@@ -73,15 +89,41 @@ export default function ExportModal({
                 />
               </div>
             </div>
+            <div className="field-grid-2">
+              <div className="field-row">
+                <label className="field-header" htmlFor="meta-contact">
+                  <span>Contacto del taller</span>
+                </label>
+                <input
+                  id="meta-contact"
+                  type="text"
+                  className="text-input"
+                  value={studioMeta.workshopContact || ''}
+                  onChange={(e) => onChangeStudioMeta({ ...studioMeta, workshopContact: e.target.value })}
+                />
+              </div>
+              <div className="field-row">
+                <label className="field-header" htmlFor="meta-code">
+                  <span>Código proyecto</span>
+                </label>
+                <input
+                  id="meta-code"
+                  type="text"
+                  className="text-input"
+                  value={studioMeta.projectCode || 'PRJ-001'}
+                  onChange={(e) => onChangeStudioMeta({ ...studioMeta, projectCode: e.target.value })}
+                />
+              </div>
+            </div>
           </div>
 
           {/* 1. Realistic Render Views */}
           <div className="export-option-card">
             <div className="export-option-info">
-              <h3>Vistas Realistas para Cliente</h3>
+              <h3>1. Vistas Realistas para Cliente</h3>
               <p>
-                Imágenes en alta definición listas para enviar por WhatsApp o incluir en un presupuesto.
-                El pack de presentación arma automáticamente 4 ángulos (3/4, frente, detalle de tallado y vista abierta).
+                Imágenes en alta definición para enviar por WhatsApp. La lámina de 4 vistas genera
+                automáticamente perspectiva 3/4, frente, detalle de tallado e interior abierto.
               </p>
             </div>
             <div className="export-option-actions">
@@ -114,7 +156,7 @@ export default function ExportModal({
                   )
                 }
               >
-                {busyKey === 'single' ? <Loader2 size={14} /> : <Camera size={14} />}
+                {busyKey === 'single' ? <Loader2 size={14} className="spin" /> : <Camera size={14} />}
                 Vista Única HD
               </button>
             </div>
@@ -123,10 +165,10 @@ export default function ExportModal({
           {/* 2. 3D Technical Blueprints */}
           <div className="export-option-card">
             <div className="export-option-info">
-              <h3>Planos Técnicos 3D + Vistas Acotadas</h3>
+              <h3>2. Planos Técnicos 3D + Vistas Acotadas</h3>
               <p>
-                Lámina técnica A4 horizontal con perspectiva isométrica 3D en líneas CAD, alzado frontal,
-                perfil lateral y planta superior acotados en cm, más cuadro de especificaciones del taller.
+                Lámina técnica A4 horizontal con perspectiva isométrica 3D CAD, alzado frontal, perfil
+                lateral y planta superior acotados (incluye módulos asimétricos).
               </p>
               <label
                 style={{
@@ -144,7 +186,7 @@ export default function ExportModal({
                   checked={explodeBlueprint}
                   onChange={(e) => setExplodeBlueprint(e.target.checked)}
                 />
-                Usar vista isométrica 3D explotada (despiece separado)
+                Usar vista isométrica 3D explotada
               </label>
             </div>
             <div className="export-option-actions">
@@ -164,7 +206,7 @@ export default function ExportModal({
                   )
                 }
               >
-                {busyKey === 'bp-png' ? <Loader2 size={14} /> : <Ruler size={14} />}
+                {busyKey === 'bp-png' ? <Loader2 size={14} className="spin" /> : <Ruler size={14} />}
                 Descargar PNG
               </button>
               <button
@@ -183,8 +225,128 @@ export default function ExportModal({
                   )
                 }
               >
-                {busyKey === 'bp-pdf' ? <Loader2 size={14} /> : <Printer size={14} />}
+                {busyKey === 'bp-pdf' ? <Loader2 size={14} className="spin" /> : <Printer size={14} />}
                 Imprimir / PDF
+              </button>
+            </div>
+          </div>
+
+          {/* 3. Formal Client Quote (NO internal costs) */}
+          <div className="export-option-card">
+            <div className="export-option-info">
+              <h3>3. Presupuesto Formal para Cliente</h3>
+              <p>
+                Hoja A4 lista para enviar con foto realista 3D, especificaciones, precio final, seña y
+                plazo de entrega. No muestra tus costos internos ni margen.
+              </p>
+            </div>
+            <div className="export-option-actions">
+              <button
+                id="btn-export-quote-png"
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={busyKey !== null}
+                onClick={() =>
+                  runExport(
+                    'q-png',
+                    () => exportClientQuotePNG(config, studioMeta, pricing),
+                    'Presupuesto para cliente descargado (PNG HD).'
+                  )
+                }
+              >
+                {busyKey === 'q-png' ? <Loader2 size={14} className="spin" /> : <ReceiptText size={14} />}
+                Descargar PNG
+              </button>
+              <button
+                id="btn-export-quote-pdf"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyKey !== null}
+                onClick={() =>
+                  runExport(
+                    'q-pdf',
+                    () => printClientQuotePDF(config, studioMeta, pricing),
+                    'Presupuesto listo para guardar como PDF A4.'
+                  )
+                }
+              >
+                {busyKey === 'q-pdf' ? <Loader2 size={14} className="spin" /> : <Printer size={14} />}
+                Imprimir / PDF
+              </button>
+            </div>
+          </div>
+
+          {/* 4. Workshop Cutlist & Wood Purchase Sheet */}
+          <div className="export-option-card">
+            <div className="export-option-info">
+              <h3>4. Hoja de Despiece y Madera (Uso Taller)</h3>
+              <p>
+                Lista completa de cortes por grosor y escuadría (pies tablares, m², placas estándar),
+                herrajes y lustre estimado.
+              </p>
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  marginTop: 8,
+                  fontSize: 12,
+                  color: 'var(--ink-primary)',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={includeInternalCost}
+                  onChange={(e) => setIncludeInternalCost(e.target.checked)}
+                />
+                Incluir cuadro de costos internos y margen
+              </label>
+            </div>
+            <div className="export-option-actions">
+              <button
+                id="btn-export-cutlist-png"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyKey !== null}
+                onClick={() =>
+                  runExport(
+                    'cut-png',
+                    () => exportWorkshopCutlistPNG(config, studioMeta, pricing, { includeInternalCost }),
+                    'Hoja de despiece y madera descargada (PNG).'
+                  )
+                }
+              >
+                <FileSpreadsheet size={14} />
+                Hoja PNG
+              </button>
+              <button
+                id="btn-export-cutlist-pdf"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyKey !== null}
+                onClick={() =>
+                  runExport(
+                    'cut-pdf',
+                    () => printWorkshopCutlistPDF(config, studioMeta, pricing, { includeInternalCost }),
+                    'Hoja de despiece lista para imprimir / PDF.'
+                  )
+                }
+              >
+                <Printer size={14} />
+                PDF / Imprimir
+              </button>
+              <button
+                id="btn-export-cutlist-csv"
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={busyKey !== null}
+                onClick={() => {
+                  exportWorkshopCutlistCSV(config, pricing);
+                  onNotify('Lista de cortes exportada a CSV (Excel).');
+                }}
+              >
+                CSV (Excel)
               </button>
             </div>
           </div>

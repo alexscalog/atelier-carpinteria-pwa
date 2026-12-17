@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getWoodById, getHardwareFinishById } from '../model/furnitureSchema';
+import { getWoodById, getHardwareFinishById, getLayoutMetrics } from '../model/furnitureSchema';
 import { getWoodTextures, getCarvedPanelTextures } from './proceduralTextures';
 
 const CM = 0.01; // 1 cm = 0.01 Three.js world units
@@ -375,39 +375,33 @@ export function buildFurniture3D(config, options = {}) {
   backPanel.position.set(0, T + sideH / 2, -D / 2 + backT / 2 - explodeM * 0.5);
   carcassGroup.add(backPanel);
 
-  // Internal vertical bay dividers
-  const cols = config.layout.columns;
-  const rows = config.layout.rows;
-  const innerW = W - T * 2;
-  const innerH = BH - T;
-  const dividerT = T * 0.82;
-  const bayW = (innerW - dividerT * (cols - 1)) / cols;
-  const rowH = innerH / rows;
+  // Internal vertical bay dividers & horizontal rails (asymmetric-aware)
+  const layoutM = getLayoutMetrics(config);
+  const innerW = layoutM.innerW * CM;
+  const innerH = layoutM.innerH * CM;
+  const dividerT = layoutM.dividerT * CM;
 
-  for (let c = 1; c < cols; c++) {
-    const xPos = -innerW / 2 + c * bayW + (c - 0.5) * dividerT;
+  layoutM.dividerXs.forEach((dxCm) => {
     const divMesh = createPartMesh(
       new THREE.BoxGeometry(dividerT, innerH, D - T * 1.4),
       interiorMat,
       { partType: 'body', label: 'Divisor interno' },
       isTechnical
     );
-    divMesh.position.set(xPos, T + innerH / 2, -T * 0.25);
+    divMesh.position.set(dxCm * CM, T + innerH / 2, -T * 0.25);
     carcassGroup.add(divMesh);
-  }
+  });
 
-  // Horizontal rail dividers between rows
-  for (let r = 1; r < rows; r++) {
-    const yPos = T + innerH - r * rowH;
+  layoutM.railYs.forEach((ryCm) => {
     const rail = createPartMesh(
       new THREE.BoxGeometry(innerW, T * 0.65, D - T * 1.4),
       interiorMat,
       { partType: 'body', label: 'Travesaño horizontal' },
       isTechnical
     );
-    rail.position.set(0, yPos, -T * 0.25);
+    rail.position.set(0, ryCm * CM, -T * 0.25);
     carcassGroup.add(rail);
-  }
+  });
 
   // Decorative Front Apron (Faldón)
   if (config.apronStyle !== 'ninguno' && legCount > 0) {
@@ -519,11 +513,13 @@ export function buildFurniture3D(config, options = {}) {
 
   (config.layout.modules || []).forEach((mod) => {
     const modSelected = isPartSelected('module', mod.id);
-    const bayCenterX = -innerW / 2 + mod.col * (bayW + dividerT) + bayW / 2;
-    const cellTopY = T + innerH - mod.row * rowH;
-    const cellCenterY = cellTopY - rowH / 2;
-    const modW = bayW - frontGap * 2;
-    const modH = rowH - frontGap * 2;
+    const bayW = (layoutM.colWidths[mod.col] ?? layoutM.colWidths[0]) * CM;
+    const rowH = (layoutM.rowHeights[mod.row] ?? layoutM.rowHeights[0]) * CM;
+    const bayCenterX = (layoutM.colCenters[mod.col] ?? 0) * CM;
+    const cellTopY = (layoutM.rowTops[mod.row] ?? (T / CM + layoutM.innerH)) * CM;
+    const cellCenterY = (layoutM.rowCenters[mod.row] ?? (T / CM + layoutM.innerH / 2)) * CM;
+    const modW = Math.max(0.06, bayW - frontGap * 2);
+    const modH = Math.max(0.06, rowH - frontGap * 2);
 
     // Effective carving for this module (global or override)
     const effectiveCarving =

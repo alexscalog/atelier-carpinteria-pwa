@@ -1,5 +1,5 @@
 /**
- * Parametric Furniture Schema, Wood/Hardware/Carving Catalogs & Artisan Presets
+ * Parametric Furniture Schema, Asymmetric Layout Engine, Wood/Hardware/Carving Catalogs & Presets
  * All dimensions are in centimeters (cm).
  */
 
@@ -12,6 +12,8 @@ export const WOOD_MATERIALS = [
     highlightColor: '#6d4c37',
     roughness: 0.42,
     knotIntensity: 0.35,
+    defaultPricePerBdFt: 11500,
+    defaultPricePerBoard: 125000,
   },
   {
     id: 'petiribi',
@@ -21,6 +23,8 @@ export const WOOD_MATERIALS = [
     highlightColor: '#bd966b',
     roughness: 0.46,
     knotIntensity: 0.4,
+    defaultPricePerBdFt: 9800,
+    defaultPricePerBoard: 112000,
   },
   {
     id: 'roble',
@@ -30,6 +34,8 @@ export const WOOD_MATERIALS = [
     highlightColor: '#dbc09c',
     roughness: 0.5,
     knotIntensity: 0.28,
+    defaultPricePerBdFt: 10800,
+    defaultPricePerBoard: 118000,
   },
   {
     id: 'cedro',
@@ -39,6 +45,8 @@ export const WOOD_MATERIALS = [
     highlightColor: '#b06346',
     roughness: 0.44,
     knotIntensity: 0.3,
+    defaultPricePerBdFt: 8900,
+    defaultPricePerBoard: 98000,
   },
   {
     id: 'paraiso',
@@ -48,6 +56,8 @@ export const WOOD_MATERIALS = [
     highlightColor: '#e4c59e',
     roughness: 0.48,
     knotIntensity: 0.25,
+    defaultPricePerBdFt: 6500,
+    defaultPricePerBoard: 82000,
   },
   {
     id: 'ebano',
@@ -57,6 +67,8 @@ export const WOOD_MATERIALS = [
     highlightColor: '#3f3a36',
     roughness: 0.45,
     knotIntensity: 0.2,
+    defaultPricePerBdFt: 10200,
+    defaultPricePerBoard: 110000,
   },
   {
     id: 'blanco',
@@ -66,6 +78,8 @@ export const WOOD_MATERIALS = [
     highlightColor: '#f7f3eb',
     roughness: 0.32,
     knotIntensity: 0.04,
+    defaultPricePerBdFt: 5800,
+    defaultPricePerBoard: 64000,
   },
   {
     id: 'salvia',
@@ -75,6 +89,8 @@ export const WOOD_MATERIALS = [
     highlightColor: '#829382',
     roughness: 0.38,
     knotIntensity: 0.06,
+    defaultPricePerBdFt: 6000,
+    defaultPricePerBoard: 68000,
   },
 ];
 
@@ -135,6 +151,92 @@ export const MODULE_TYPES = [
 ];
 
 /**
+ * Normalizes an array of relative weights to the desired length (defaulting to equal weights).
+ */
+export function normalizeWeights(weights, count) {
+  if (!Array.isArray(weights) || weights.length !== count) {
+    return Array.from({ length: count }, () => 1);
+  }
+  return weights.map((w) => {
+    const num = Number(w);
+    return Number.isFinite(num) && num > 0.15 ? num : 1;
+  });
+}
+
+/**
+ * Computes exact asymmetric column widths, row heights, divider positions, and cell centers (in cm).
+ * Shared across the 3D builder, 2D orthogonal blueprints, and wood/cutlist calculator!
+ */
+export function getLayoutMetrics(config) {
+  const cols = config.layout.columns;
+  const rows = config.layout.rows;
+  const T = config.thickness;
+  const dividerT = T * 0.82;
+  const railT = T * 0.65;
+
+  const innerW = Math.max(20, config.width - T * 2);
+  const innerH = Math.max(20, config.bodyHeight - T);
+
+  const usableW = Math.max(10, innerW - dividerT * (cols - 1));
+  const colWeights = normalizeWeights(config.layout.columnWeights, cols);
+  const colWeightSum = colWeights.reduce((a, b) => a + b, 0);
+  const colWidths = colWeights.map((w) => (w / colWeightSum) * usableW);
+
+  // Column left edge & center relative to body center (X = 0)
+  const colLefts = [];
+  const colCenters = [];
+  const dividerXs = [];
+  let cursorX = -innerW / 2;
+  for (let c = 0; c < cols; c++) {
+    colLefts.push(cursorX);
+    colCenters.push(cursorX + colWidths[c] / 2);
+    cursorX += colWidths[c];
+    if (c < cols - 1) {
+      dividerXs.push(cursorX + dividerT / 2);
+      cursorX += dividerT;
+    }
+  }
+
+  // Row heights from top (row 0) to bottom (row rows-1)
+  const rowWeights = normalizeWeights(config.layout.rowWeights, rows);
+  const rowWeightSum = rowWeights.reduce((a, b) => a + b, 0);
+  const rowHeights = rowWeights.map((w) => (w / rowWeightSum) * innerH);
+
+  // Row top & center Y relative to carcass bottom (y = 0 at bottom of carcass; inner starts at y = T)
+  const rowTops = [];
+  const rowCenters = [];
+  const railYs = [];
+  let cursorY = T + innerH;
+  for (let r = 0; r < rows; r++) {
+    rowTops.push(cursorY);
+    rowCenters.push(cursorY - rowHeights[r] / 2);
+    cursorY -= rowHeights[r];
+    if (r < rows - 1) {
+      railYs.push(cursorY);
+    }
+  }
+
+  return {
+    cols,
+    rows,
+    innerW,
+    innerH,
+    dividerT,
+    railT,
+    colWeights,
+    rowWeights,
+    colWidths,
+    colLefts,
+    colCenters,
+    dividerXs,
+    rowHeights,
+    rowTops,
+    rowCenters,
+    railYs,
+  };
+}
+
+/**
  * Generates a normalized bay/module grid for given columns and rows.
  */
 export function buildDefaultModules(columns, rows, defaultType = 'drawer') {
@@ -154,7 +256,7 @@ export function buildDefaultModules(columns, rows, defaultType = 'drawer') {
         type,
         shelves: type === 'drawer' ? 0 : 1,
         shelfTilt: 0,
-        carvingOverride: null, // null = inherit global carving
+        carvingOverride: null,
       });
     }
   }
@@ -220,6 +322,8 @@ export const FURNITURE_PRESETS = [
       layout: {
         columns: 3,
         rows: 3,
+        columnWeights: [1, 1.35, 1],
+        rowWeights: [0.8, 1.05, 1.15],
         modules: buildDefaultModules(3, 3, 'drawer'),
       },
       carving: {
@@ -266,6 +370,8 @@ export const FURNITURE_PRESETS = [
       layout: {
         columns: 4,
         rows: 1,
+        columnWeights: [1, 1, 1, 1],
+        rowWeights: [1],
         modules: [
           { id: 'm-0-0', col: 0, row: 0, type: 'door_left', shelves: 1, shelfTilt: 0, carvingOverride: null },
           { id: 'm-1-0', col: 1, row: 0, type: 'door_right', shelves: 1, shelfTilt: 0, carvingOverride: null },
@@ -288,11 +394,11 @@ export const FURNITURE_PRESETS = [
   {
     id: 'comoda-provenzal',
     label: 'Cómoda Provenzal',
-    subtitle: '4 patas torneadas · Moldura',
+    subtitle: '4 patas · Asimétrica',
     config: {
       name: 'Cómoda Provenzal Patinada',
-      width: 130,
-      bodyHeight: 72,
+      width: 135,
+      bodyHeight: 74,
       depth: 46,
       thickness: 2.4,
       topProfile: 'doble',
@@ -317,6 +423,8 @@ export const FURNITURE_PRESETS = [
       layout: {
         columns: 3,
         rows: 2,
+        columnWeights: [0.85, 1.3, 0.85],
+        rowWeights: [0.34, 0.66],
         modules: [
           { id: 'm-0-0', col: 0, row: 0, type: 'drawer', shelves: 0, shelfTilt: 0, carvingOverride: null },
           { id: 'm-0-1', col: 0, row: 1, type: 'door_left', shelves: 1, shelfTilt: 0, carvingOverride: null },
@@ -370,6 +478,8 @@ export const FURNITURE_PRESETS = [
       layout: {
         columns: 3,
         rows: 1,
+        columnWeights: [1.15, 0.85, 1.15],
+        rowWeights: [1],
         modules: [
           { id: 'm-0-0', col: 0, row: 0, type: 'door_left', shelves: 1, shelfTilt: 0, carvingOverride: null },
           { id: 'm-1-0', col: 1, row: 0, type: 'open', shelves: 2, shelfTilt: 0, carvingOverride: null },
@@ -420,6 +530,8 @@ export const FURNITURE_PRESETS = [
       layout: {
         columns: 2,
         rows: 2,
+        columnWeights: [1, 1],
+        rowWeights: [0.72, 0.28],
         modules: [
           { id: 'm-0-0', col: 0, row: 0, type: 'glass_left', shelves: 2, shelfTilt: 0, carvingOverride: null },
           { id: 'm-1-0', col: 1, row: 0, type: 'glass_right', shelves: 2, shelfTilt: 0, carvingOverride: null },
@@ -478,9 +590,7 @@ export function getTechnicalSpecs(config) {
   const openCount = modules.filter((m) => m.type === 'open').length;
   const shelfCount = modules.reduce((acc, m) => acc + (m.type === 'drawer' ? 0 : m.shelves || 0), 0);
 
-  const innerWidth = config.width - config.thickness * (config.layout.columns + 1);
-  const bayWidth = Math.round((innerWidth / config.layout.columns) * 10) / 10;
-
+  const metrics = getLayoutMetrics(config);
   const woodObj = getWoodById(config.wood);
   const topWoodObj = config.topWood === 'same' ? woodObj : getWoodById(config.topWood);
 
@@ -493,7 +603,8 @@ export function getTechnicalSpecs(config) {
     bodyDepth: config.depth,
     legHeight,
     topThickness: Math.round(topThickness * 10) / 10,
-    bayWidth,
+    colWidths: metrics.colWidths.map((w) => Math.round(w * 10) / 10),
+    rowHeights: metrics.rowHeights.map((h) => Math.round(h * 10) / 10),
     drawerCount,
     doorCount,
     glassCount,
