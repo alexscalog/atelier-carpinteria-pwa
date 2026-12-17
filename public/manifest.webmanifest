@@ -1,0 +1,20 @@
+{
+  "name": "Atelier Carpintería — Estudio 3D de Muebles",
+  "short_name": "Atelier 3D",
+  "description": "Diseño 3D paramétrico de muebles de estilo para taller de carpintería con vistas realistas y planos técnicos 3D.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#f7f4ee",
+  "theme_color": "#5c3a21",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#5c3a21" />
+  <rect x="34" y="34" width="444" height="444" rx="70" fill="none" stroke="#e5d5bc" stroke-width="10" opacity="0.45" />
+  <!-- Stylized classical dresser silhouette -->
+  <rect x="108" y="156" width="296" height="22" rx="6" fill="#f7f4ee" />
+  <rect x="122" y="182" width="268" height="162" rx="8" fill="#e8dcc8" />
+  <!-- Drawers & pulls -->
+  <rect x="142" y="198" width="228" height="36" rx="4" fill="#5c3a21" opacity="0.22" />
+  <rect x="234" y="212" width="44" height="8" rx="4" fill="#9e7438" />
+  <rect x="142" y="246" width="228" height="36" rx="4" fill="#5c3a21" opacity="0.22" />
+  <rect x="234" y="260" width="44" height="8" rx="4" fill="#9e7438" />
+  <rect x="142" y="294" width="228" height="36" rx="4" fill="#5c3a21" opacity="0.22" />
+  <rect x="234" y="308" width="44" height="8" rx="4" fill="#9e7438" />
+  <!-- Curved Cabriole Legs -->
+  <path d="M142 344 C138 368, 128 386, 122 406 L142 406 C148 386, 158 368, 162 344 Z" fill="#f7f4ee" />
+  <path d="M248 344 L264 344 L262 406 L250 406 Z" fill="#f7f4ee" />
+  <path d="M370 344 C374 368, 384 386, 390 406 L370 406 C364 386, 354 368, 350 344 Z" fill="#f7f4ee" />
+</svg>
