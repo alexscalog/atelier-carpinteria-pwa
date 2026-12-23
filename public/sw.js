@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atelier-carpinteria-v2';
+const CACHE_NAME = 'atelier-demeter-v3';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {

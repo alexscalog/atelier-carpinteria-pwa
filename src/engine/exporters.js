@@ -2,6 +2,63 @@ import * as THREE from 'three';
 import { buildFurniture3D } from './buildFurniture3D';
 import { getTechnicalSpecs, getWoodById, getLayoutMetrics } from '../model/furnitureSchema';
 import { calculateWoodAndQuote, formatMoney } from './woodCalculator';
+import { analyzeWorkshopPlan } from './workshopTools';
+
+/**
+ * Draws the minimalist Greek line-art bust of Goddess Demeter medallion onto a 2D export canvas.
+ */
+function drawDemeterEmblem(ctx, x, y, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  const scale = size / 64;
+  ctx.scale(scale, scale);
+
+  // Dark walnut circular medallion
+  ctx.fillStyle = '#4e3424';
+  ctx.beginPath();
+  ctx.arc(32, 32, 31, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(217, 188, 134, 0.72)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(32, 32, 28.5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Wheat crown (espigas)
+  ctx.strokeStyle = '#d9bc86';
+  ctx.lineWidth = 1.5;
+  [
+    'M23 19 C26 12.5, 34 10.5, 42 13.5',
+    'M27.5 14.2 L25.2 10.2',
+    'M32.5 12.4 L31.6 8.2',
+    'M37.5 12.6 L38.4 8.6',
+    'M41.8 14.3 L45.2 11.4',
+    'M18 55.2 L46 55.2',
+  ].forEach((d) => ctx.stroke(new Path2D(d)));
+
+  // Classical Demeter bust profile & draped chiton
+  ctx.strokeStyle = '#f7f3eb';
+  ctx.lineWidth = 1.75;
+  [
+    'M23.5 19.5 C22.5 22, 22.3 24, 21.8 25.5 L19.2 30.8 C18.8 31.6, 19.3 32.3, 20.5 32.4 L21.7 32.5 C21.1 33.8, 21.3 34.8, 22.4 35.1 C21.8 36.1, 22.2 37.3, 23.6 37.6 C25.2 37.9, 26.8 37.6, 28.2 36.8',
+    'M23.2 26.8 C24.6 26.3, 26.1 26.5, 27.1 27.2',
+    'M24.2 28.6 C25.1 29.1, 26.1 29.0, 26.8 28.5',
+    'M24 19.5 C29 17.2, 36.5 17.4, 41 21.5 C44.2 24.5, 44.8 29.5, 43 33.5',
+    'M27.5 22.2 C31.5 21.2, 36 22.2, 39.2 25.4',
+    'M30.5 26.2 C33.8 26.2, 36.8 27.5, 38.8 30.2',
+    'M43 26.5 C46.8 26.8, 48.2 30.5, 46.2 33.8 C44.5 36.4, 40.8 36.5, 39.2 34.4',
+    'M27.8 37.4 C27.8 41.2, 26.8 44, 24.2 46.2',
+    'M37.4 34.8 C36.6 39.2, 37.5 43.2, 41.2 46',
+    'M16.5 52.8 C18.2 48.2, 21.2 46.6, 24.2 46.2 C28.2 49.4, 34.4 49.6, 41.2 46 C44.4 47.0, 46.8 49.2, 48.2 52.8',
+    'M23.5 48.2 C27.5 51.6, 33.8 52.0, 39.8 48.6',
+  ].forEach((d) => ctx.stroke(new Path2D(d)));
+
+  ctx.restore();
+}
 
 /**
  * Triggers a browser download for a data URL or Blob URL.
@@ -223,7 +280,7 @@ export async function exportRealisticSingleView(config, meta, { openAmount = 0 }
   ctx.fillStyle = '#6c5f52';
   ctx.font = '500 20px sans-serif';
   ctx.fillText(
-    `${meta.workshopName || 'Atelier Carpintería'}  ·  Cliente: ${meta.clientName || '—'}  ·  ${specs.woodName}  ·  Grabado: ${specs.carvingName}`,
+    `${meta.workshopName || 'Atelier Demeter'}  ·  Cliente: ${meta.clientName || '—'}  ·  ${specs.woodName}  ·  Grabado: ${specs.carvingName}`,
     52,
     1372
   );
@@ -271,7 +328,7 @@ export async function exportRealisticPresentationBoard(config, meta) {
   ctx.fillStyle = '#736557';
   ctx.font = '500 22px sans-serif';
   ctx.fillText(
-    `${meta.workshopName || 'Atelier Carpintería'}  ·  Propuesta para ${meta.clientName || 'Cliente'}  ·  ${new Date().toLocaleDateString('es-AR')}`,
+    `${meta.workshopName || 'Atelier Demeter'}  ·  Propuesta para ${meta.clientName || 'Cliente'}  ·  ${new Date().toLocaleDateString('es-AR')}`,
     70,
     130
   );
@@ -723,7 +780,7 @@ export async function generateTechnicalBlueprintDataUrl(config, meta, { explodeA
 
   ctx.fillStyle = '#221c16';
   ctx.font = '700 34px Georgia, serif';
-  ctx.fillText(meta.workshopName || 'Atelier Carpintería', splitX + 34, titleY + 54);
+  ctx.fillText(meta.workshopName || 'Atelier Demeter', splitX + 34, titleY + 54);
 
   ctx.fillStyle = '#5c3a21';
   ctx.font = '700 22px sans-serif';
@@ -798,7 +855,7 @@ export function generateWorkshopCutlistDataUrl(config, meta, pricing, { includeI
   ctx.fillStyle = '#5a4f43';
   ctx.font = '500 20px sans-serif';
   ctx.fillText(
-    `${meta.workshopName || 'Atelier Carpintería'}  ·  Cliente: ${meta.clientName || '—'}  ·  ${specs.totalWidth}×${specs.totalHeight}×${specs.totalDepth} cm  ·  ${new Date().toLocaleDateString('es-AR')}`,
+    `${meta.workshopName || 'Atelier Demeter'}  ·  Cliente: ${meta.clientName || '—'}  ·  ${specs.totalWidth}×${specs.totalHeight}×${specs.totalDepth} cm  ·  ${new Date().toLocaleDateString('es-AR')}`,
     86,
     194
   );
@@ -1080,14 +1137,15 @@ export async function generateClientQuoteDataUrl(config, meta, pricing) {
   ctx.fillStyle = '#5c3a21';
   ctx.fillRect(0, 0, W, 24);
 
-  // Header
+  // Header with minimalist Demeter bust emblem
+  drawDemeterEmblem(ctx, 96, 68, 108);
   ctx.fillStyle = '#221c16';
-  ctx.font = '700 54px Georgia, serif';
-  ctx.fillText(meta.workshopName || 'Atelier Carpintería', 96, 128);
+  ctx.font = '600 48px Cinzel, Georgia, serif';
+  ctx.fillText((meta.workshopName || 'Atelier Demeter').toUpperCase(), 224, 124);
 
   ctx.fillStyle = '#756759';
-  ctx.font = '500 21px sans-serif';
-  ctx.fillText(meta.workshopContact || 'Diseño y fabricación de muebles a medida', 96, 166);
+  ctx.font = 'italic 24px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText(meta.workshopContact || 'Ebanistería clásica y muebles a medida', 226, 162);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#9e7438';
@@ -1218,7 +1276,7 @@ export async function generateClientQuoteDataUrl(config, meta, pricing) {
   ctx.fillStyle = '#847667';
   ctx.font = '500 18px sans-serif';
   ctx.fillText(
-    `${meta.workshopName || 'Atelier Carpintería'}  ·  Las vetas y tonalidades de la madera natural son únicas en cada pieza.`,
+    `${meta.workshopName || 'Atelier Demeter'}  ·  Las vetas y tonalidades de la madera natural son únicas en cada pieza.`,
     96,
     H - 92
   );
@@ -1240,3 +1298,225 @@ export async function printClientQuotePDF(config, meta, pricing) {
     `${slugify(config.name)}-presupuesto-cliente.png`
   );
 }
+
+/**
+ * Helper to wrap long lines on a 2D export canvas cleanly.
+ */
+function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = String(text || '').split(' ');
+  let line = '';
+  let curY = y;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? `${line} ${words[i]}` : words[i];
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, curY);
+      line = words[i];
+      curY += lineHeight;
+    } else {
+      line = test;
+    }
+  }
+  if (line) {
+    ctx.fillText(line, x, curY);
+    curY += lineHeight;
+  }
+  return curY;
+}
+
+/**
+ * EXPORT 5: Carpenter's Workshop Tools, Joinery & Fabrication Guide (A4 Portrait PNG / PDF)
+ */
+export function generateWorkshopToolsGuideDataUrl(config, meta, pricing) {
+  const plan = analyzeWorkshopPlan(config, pricing);
+  const specs = getTechnicalSpecs(config);
+
+  const W = 1754;
+  const H = 2480;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = '#1c1814';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(48, 48, W - 96, H - 96);
+
+  // Header Banner with Demeter Emblem
+  ctx.fillStyle = '#f7f4ee';
+  ctx.fillRect(50, 50, W - 100, 174);
+  ctx.strokeStyle = 'rgba(34,28,22,0.18)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(50, 224);
+  ctx.lineTo(W - 50, 224);
+  ctx.stroke();
+
+  drawDemeterEmblem(ctx, 84, 82, 106);
+
+  ctx.fillStyle = '#5c3a21';
+  ctx.font = '700 19px monospace';
+  ctx.fillText('GUÍA DE HERRAMIENTAS Y FABRICACIÓN — USO TALLER', 214, 102);
+
+  ctx.fillStyle = '#221c16';
+  ctx.font = '600 40px Cinzel, Georgia, serif';
+  ctx.fillText(config.name || 'Mueble de Estilo', 214, 154);
+
+  ctx.fillStyle = '#5a4f43';
+  ctx.font = '500 19px sans-serif';
+  ctx.fillText(
+    `${meta.workshopName || 'Atelier Demeter'}  ·  ${specs.totalWidth}×${specs.totalHeight}×${specs.totalDepth} cm  ·  ${specs.woodName}  ·  ${new Date().toLocaleDateString('es-AR')}`,
+    214,
+    194
+  );
+
+  // Two-column layout for Power Tools (Left) & Hand Tools + Joinery (Right)
+  const col1X = 86;
+  const col2X = 910;
+  const colW = 760;
+
+  let y1 = 276;
+  ctx.fillStyle = '#4e3424';
+  ctx.font = '700 21px monospace';
+  ctx.fillText(`1. HERRAMIENTAS ELÉCTRICAS (${plan.powerTools.length})`, col1X, y1);
+  y1 += 24;
+
+  plan.powerTools.forEach((t) => {
+    ctx.fillStyle = '#faf8f4';
+    ctx.fillRect(col1X, y1, colW, 114);
+    ctx.strokeStyle = 'rgba(34,28,22,0.15)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(col1X, y1, colW, 114);
+
+    ctx.fillStyle = '#221c16';
+    ctx.font = '700 19px sans-serif';
+    ctx.fillText(t.name, col1X + 16, y1 + 30);
+
+    ctx.fillStyle = t.priority === 'esencial' ? '#5c3a21' : '#756759';
+    ctx.font = '700 14px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(t.priority.toUpperCase(), col1X + colW - 16, y1 + 28);
+    ctx.textAlign = 'left';
+
+    ctx.fillStyle = '#4f463c';
+    ctx.font = '500 15.5px sans-serif';
+    drawWrappedText(ctx, t.reason, col1X + 16, y1 + 56, colW - 32, 20);
+
+    ctx.fillStyle = '#5c3a21';
+    ctx.font = '500 14px monospace';
+    drawWrappedText(ctx, t.accessories, col1X + 16, y1 + 88, colW - 32, 18);
+
+    y1 += 126;
+  });
+
+  // Right Column: Hand Tools + Joinery + Alerts
+  let y2 = 276;
+  ctx.fillStyle = '#4e3424';
+  ctx.font = '700 21px monospace';
+  ctx.fillText(`2. HERRAMIENTAS MANUALES Y BANCO (${plan.handTools.length})`, col2X, y2);
+  y2 += 24;
+
+  plan.handTools.forEach((t) => {
+    ctx.fillStyle = '#faf8f4';
+    ctx.fillRect(col2X, y2, colW, 114);
+    ctx.strokeStyle = 'rgba(34,28,22,0.15)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(col2X, y2, colW, 114);
+
+    ctx.fillStyle = '#221c16';
+    ctx.font = '700 19px sans-serif';
+    ctx.fillText(t.name, col2X + 16, y2 + 30);
+
+    ctx.fillStyle = '#4f463c';
+    ctx.font = '500 15.5px sans-serif';
+    drawWrappedText(ctx, t.reason, col2X + 16, y2 + 56, colW - 32, 20);
+
+    ctx.fillStyle = '#5c3a21';
+    ctx.font = '500 14px monospace';
+    drawWrappedText(ctx, t.spec, col2X + 16, y2 + 88, colW - 32, 18);
+
+    y2 += 126;
+  });
+
+  // Joinery under right column
+  y2 += 20;
+  ctx.fillStyle = '#4e3424';
+  ctx.font = '700 21px monospace';
+  ctx.fillText('3. ENSAMBLES RECOMENDADOS', col2X, y2);
+  y2 += 26;
+
+  plan.recommendedJoints.forEach((j) => {
+    ctx.fillStyle = '#221c16';
+    ctx.font = '700 16px sans-serif';
+    ctx.fillText(`• ${j.part}:`, col2X, y2);
+    ctx.fillStyle = '#4f463c';
+    ctx.font = '500 15.5px sans-serif';
+    y2 = drawWrappedText(ctx, j.joint, col2X + 18, y2 + 22, colW - 22, 20) + 10;
+  });
+
+  // Bottom Full-Width Section: Design Alerts + Step-by-Step Fabrication Order
+  let yb = Math.max(y1, y2) + 28;
+  ctx.strokeStyle = 'rgba(34,28,22,0.22)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(86, yb);
+  ctx.lineTo(W - 86, yb);
+  ctx.stroke();
+
+  yb += 38;
+  ctx.fillStyle = '#4e3424';
+  ctx.font = '700 21px monospace';
+  ctx.fillText('4. REVISIÓN TÉCNICA Y ORDEN SUGERIDO DE FABRICACIÓN', 86, yb);
+  yb += 26;
+
+  plan.designAlerts.forEach((al) => {
+    ctx.fillStyle = al.level === 'warning' ? 'rgba(186, 120, 32, 0.12)' : '#f5f2eb';
+    ctx.fillRect(86, yb, W - 172, 64);
+    ctx.strokeStyle = al.level === 'warning' ? '#9e6216' : 'rgba(34,28,22,0.16)';
+    ctx.strokeRect(86, yb, W - 172, 64);
+    ctx.fillStyle = '#221c16';
+    ctx.font = '700 16.5px sans-serif';
+    ctx.fillText(`[${al.level === 'warning' ? 'ATENCIÓN' : al.level === 'ok' ? 'OK' : 'NOTA'}] ${al.title}`, 106, yb + 26);
+    ctx.fillStyle = '#4f463c';
+    ctx.font = '500 15px sans-serif';
+    ctx.fillText(al.detail.slice(0, 128), 106, yb + 50);
+    yb += 74;
+  });
+
+  yb += 16;
+  plan.workflowSteps.forEach((st) => {
+    if (yb > H - 105) return;
+    // Empty printable checkbox
+    ctx.strokeStyle = '#4e3424';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(88, yb - 16, 20, 20);
+
+    ctx.fillStyle = '#221c16';
+    ctx.font = '700 17px sans-serif';
+    ctx.fillText(st.title, 122, yb);
+
+    ctx.fillStyle = '#5a4f43';
+    ctx.font = '500 15.5px sans-serif';
+    yb = drawWrappedText(ctx, st.detail, 122, yb + 22, W - 210, 20) + 14;
+  });
+
+  return canvas.toDataURL('image/png');
+}
+
+export function exportWorkshopToolsGuidePNG(config, meta, pricing) {
+  const dataUrl = generateWorkshopToolsGuideDataUrl(config, meta, pricing);
+  downloadDataUrl(dataUrl, `${slugify(config.name)}-guia-herramientas-taller.png`);
+}
+
+export function printWorkshopToolsGuidePDF(config, meta, pricing) {
+  const dataUrl = generateWorkshopToolsGuideDataUrl(config, meta, pricing);
+  return openPrintWindow(
+    dataUrl,
+    `Guía de Herramientas — ${config.name || 'Mueble'}`,
+    'portrait',
+    `${slugify(config.name)}-guia-herramientas-taller.png`
+  );
+}
+

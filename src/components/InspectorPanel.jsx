@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { SlidersHorizontal, Footprints, LayoutGrid, Flower2, Calculator } from 'lucide-react';
+import { SlidersHorizontal, Footprints, LayoutGrid, Flower2, Hammer, Calculator } from 'lucide-react';
 import {
   FURNITURE_PRESETS,
   WOOD_MATERIALS,
@@ -17,12 +17,14 @@ import {
 } from '../model/furnitureSchema';
 import { getCarvingThumbnail } from '../engine/proceduralTextures';
 import CostingTab from './CostingTab';
+import TallerTab from './TallerTab';
 
 const TABS = [
   { id: 'general', label: 'General', Icon: SlidersHorizontal },
   { id: 'legs', label: 'Patas', Icon: Footprints },
   { id: 'modules', label: 'Módulos', Icon: LayoutGrid },
   { id: 'carving', label: 'Grabado', Icon: Flower2 },
+  { id: 'taller', label: 'Taller', Icon: Hammer },
   { id: 'costos', label: 'Costos', Icon: Calculator },
 ];
 
@@ -1057,7 +1059,17 @@ export default function InspectorPanel({
           </>
         )}
 
-        {/* ================= TAB 5: COSTOS, MADERA Y PRESUPUESTO ================= */}
+        {/* ================= TAB 5: TALLER (HERRAMIENTAS, ENSAMBLES Y ALERTAS) ================= */}
+        {activeTab === 'taller' && (
+          <TallerTab
+            config={config}
+            pricing={pricing}
+            studioMeta={studioMeta}
+            onNotify={onNotify}
+          />
+        )}
+
+        {/* ================= TAB 6: COSTOS, MADERA Y PRESUPUESTO ================= */}
         {activeTab === 'costos' && (
           <CostingTab
             config={config}

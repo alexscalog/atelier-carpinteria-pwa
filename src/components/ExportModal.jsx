@@ -8,6 +8,7 @@ import {
   Loader2,
   ReceiptText,
   FileSpreadsheet,
+  Hammer,
 } from 'lucide-react';
 import {
   exportRealisticSingleView,
@@ -19,6 +20,8 @@ import {
   exportWorkshopCutlistCSV,
   exportClientQuotePNG,
   printClientQuotePDF,
+  exportWorkshopToolsGuidePNG,
+  printWorkshopToolsGuidePDF,
 } from '../engine/exporters';
 
 export default function ExportModal({
@@ -347,6 +350,51 @@ export default function ExportModal({
                 }}
               >
                 CSV (Excel)
+              </button>
+            </div>
+          </div>
+
+          {/* 5. Workshop Tools & Fabrication Guide */}
+          <div className="export-option-card">
+            <div className="export-option-info">
+              <h3>5. Guía de Herramientas y Fabricación (Taller)</h3>
+              <p>
+                Listado automático de herramientas eléctricas, fresas, herramientas manuales, largo de prensas,
+                ensambles recomendados, alertas técnicas y orden de armado.
+              </p>
+            </div>
+            <div className="export-option-actions">
+              <button
+                id="btn-export-tools-modal-png"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyKey !== null}
+                onClick={() =>
+                  runExport(
+                    'tools-png',
+                    () => exportWorkshopToolsGuidePNG(config, studioMeta, pricing),
+                    'Guía de herramientas y taller descargada (PNG).'
+                  )
+                }
+              >
+                <Hammer size={14} />
+                Hoja PNG
+              </button>
+              <button
+                id="btn-export-tools-modal-pdf"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyKey !== null}
+                onClick={() =>
+                  runExport(
+                    'tools-pdf',
+                    () => printWorkshopToolsGuidePDF(config, studioMeta, pricing),
+                    'Guía de taller lista para imprimir o guardar PDF.'
+                  )
+                }
+              >
+                <Printer size={14} />
+                Imprimir / PDF
               </button>
             </div>
           </div>

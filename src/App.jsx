@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Compass,
   FolderOpen,
   Download,
   Eye,
   Ruler,
   Smartphone,
 } from 'lucide-react';
+import DemeterLogo from './components/DemeterLogo';
 import Viewport3D from './components/Viewport3D';
 import PromptBar from './components/PromptBar';
 import InspectorPanel from './components/InspectorPanel';
@@ -175,11 +175,11 @@ export default function App() {
       <header className="studio-header">
         <div className="brand-group">
           <div className="brand-mark" aria-hidden="true">
-            <Compass size={19} />
+            <DemeterLogo size={34} />
           </div>
           <div className="brand-text">
-            <h1 className="brand-title">{studioMeta.workshopName || 'Atelier Carpintería'}</h1>
-            <span className="brand-sub">Estudio 3D de Muebles de Estilo · PWA</span>
+            <h1 className="brand-title">{studioMeta.workshopName || 'Atelier Demeter'}</h1>
+            <span className="brand-sub">Ebanistería Clásica · Estudio 3D</span>
           </div>
         </div>
 

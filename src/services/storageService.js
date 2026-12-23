@@ -11,9 +11,9 @@ const STUDIO_META_KEY = 'atelier_carpinteria_meta_v1';
 const PRICING_KEY = 'atelier_carpinteria_pricing_v1';
 
 const DEFAULT_META = {
-  workshopName: 'Atelier Carpintería',
+  workshopName: 'Atelier Demeter',
   clientName: 'Cliente Muestra',
-  projectCode: 'PRJ-001',
+  projectCode: 'DM-001',
   workshopContact: 'WhatsApp / Teléfono del taller',
 };
 
@@ -21,7 +21,12 @@ export function loadStudioMeta() {
   try {
     const raw = localStorage.getItem(STUDIO_META_KEY);
     if (!raw) return { ...DEFAULT_META };
-    return { ...DEFAULT_META, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    // Seamlessly migrate previous default name to Atelier Demeter
+    if (!parsed.workshopName || parsed.workshopName === 'Atelier Carpintería') {
+      parsed.workshopName = 'Atelier Demeter';
+    }
+    return { ...DEFAULT_META, ...parsed };
   } catch {
     return { ...DEFAULT_META };
   }
@@ -96,8 +101,8 @@ export function deleteSavedProject(id) {
 
 export function downloadProjectJson(config, meta) {
   const payload = {
-    app: 'atelier-carpinteria-pwa',
-    version: 2,
+    app: 'atelier-demeter-pwa',
+    version: 3,
     exportedAt: new Date().toISOString(),
     meta,
     config,
@@ -107,7 +112,7 @@ export function downloadProjectJson(config, meta) {
   const a = document.createElement('a');
   const slug = (config.name || 'mueble').toLowerCase().replace(/[^a-z0-9]+/g, '-');
   a.href = url;
-  a.download = `${slug}.atelier.json`;
+  a.download = `${slug}.demeter.json`;
   a.click();
   URL.revokeObjectURL(url);
 }
