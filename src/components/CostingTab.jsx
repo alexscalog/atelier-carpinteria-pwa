@@ -1,15 +1,26 @@
 import React, { useMemo, useState } from 'react';
-import { FileSpreadsheet, ReceiptText, ChevronDown, ChevronUp } from 'lucide-react';
+import { FileSpreadsheet, ReceiptText, ChevronDown, ChevronUp, LayoutPanelTop, Printer } from 'lucide-react';
 import {
   STANDARD_BOARDS,
   calculateWoodAndQuote,
   formatMoney,
 } from '../engine/woodCalculator';
+import { optimizeBoardCuts } from '../engine/cutOptimizer';
 import {
   exportWorkshopCutlistCSV,
   exportWorkshopCutlistPNG,
   exportClientQuotePNG,
+  exportCutOptimizerPNG,
+  printCutOptimizerPDF,
 } from '../engine/exporters';
+
+const CAT_FILLS = {
+  Estructura: '#e9dfd0',
+  Tapa: '#dec8ab',
+  Frentes: '#d6be9c',
+  Estantes: '#ede4d5',
+  'Interiores (Cajones)': '#dfe5dc',
+};
 
 export default function CostingTab({
   config,
@@ -20,9 +31,17 @@ export default function CostingTab({
 }) {
   const [showFullCutlist, setShowFullCutlist] = useState(false);
   const [showPriceInputs, setShowPriceInputs] = useState(true);
+  const [respectGrain, setRespectGrain] = useState(true);
+  const [activeSheetIdx, setActiveSheetIdx] = useState(0);
 
   const calc = useMemo(() => calculateWoodAndQuote(config, pricing), [config, pricing]);
+  const cutOpt = useMemo(
+    () => optimizeBoardCuts(calc.parts, calc.summary.boardSpec, { respectGrain, kerfCm: 0.3 }),
+    [calc.parts, calc.summary.boardSpec, respectGrain]
+  );
+
   const cur = calc.quote.currency;
+  const activeSheet = cutOpt.sheets[Math.min(activeSheetIdx, Math.max(0, cutOpt.sheets.length - 1))];
 
   const setField = (key, value) => {
     onChangePricing({ ...pricing, [key]: value });
@@ -50,8 +69,8 @@ export default function CostingTab({
             <span className="cost-kpi-lbl">Madera c/merma</span>
           </div>
           <div className="cost-kpi">
-            <span className="cost-kpi-val">{calc.summary.boardsNeededBody} pl.</span>
-            <span className="cost-kpi-lbl">{calc.summary.areaPanelGross} m² panel</span>
+            <span className="cost-kpi-val">{cutOpt.boardCount} pl.</span>
+            <span className="cost-kpi-lbl">Uso {cutOpt.efficiencyPct}%</span>
           </div>
           <div className="cost-kpi">
             <span className="cost-kpi-val">{formatMoney(calc.quote.totalWorkshopCost, cur)}</span>
@@ -86,7 +105,142 @@ export default function CostingTab({
         </div>
       </div>
 
-      {/* 2. Calculation Mode, Currency & Waste */}
+      {/* 2. Interactive 2D Sheet Cut Optimizer */}
+      <section className="control-section">
+        <div className="section-heading">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <LayoutPanelTop size={12} /> Optimizador 2D de cortes
+          </span>
+          <span>{cutOpt.boardCount} placa{cutOpt.boardCount > 1 ? 's' : ''}</span>
+        </div>
+
+        <div className="toggle-row">
+          <span style={{ fontSize: 12 }}>Respetar sentido de veta (sierra 3 mm)</span>
+          <button
+            id="toggle-respect-grain"
+            type="button"
+            className={`toggle-switch ${respectGrain ? 'on' : ''}`}
+            onClick={() => setRespectGrain((g) => !g)}
+            aria-pressed={respectGrain}
+          />
+        </div>
+
+        {cutOpt.sheets.length > 1 && (
+          <div className="seg-grid seg-grid-4">
+            {cutOpt.sheets.map((s, idx) => (
+              <button
+                key={s.index}
+                type="button"
+                className={`seg-btn ${activeSheet?.index === s.index ? 'active' : ''}`}
+                onClick={() => setActiveSheetIdx(idx)}
+              >
+                Placa {s.index}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {activeSheet && (
+          <div className="cutopt-preview-box">
+            <div className="cutopt-meta-bar">
+              <span>
+                Placa #{activeSheet.index} ({activeSheet.lengthCm}×{activeSheet.widthCm} cm)
+              </span>
+              <strong>
+                {activeSheet.placements.length} piezas · {activeSheet.efficiencyPct}% uso
+              </strong>
+            </div>
+            <svg
+              viewBox={`0 0 ${activeSheet.lengthCm} ${activeSheet.widthCm}`}
+              className="cutopt-svg"
+              role="img"
+              aria-label={`Diagrama de corte placa ${activeSheet.index}`}
+            >
+              <defs>
+                {activeSheet.placements.map((p, idx) => (
+                  <clipPath key={`cp-${idx}`} id={`cut-clip-${activeSheet.index}-${idx}`}>
+                    <rect x={p.x + 1} y={p.y + 1} width={Math.max(0, p.w - 2)} height={Math.max(0, p.h - 2)} />
+                  </clipPath>
+                ))}
+              </defs>
+              <rect
+                x="0"
+                y="0"
+                width={activeSheet.lengthCm}
+                height={activeSheet.widthCm}
+                fill="#f4f0e8"
+                stroke="#221c16"
+                strokeWidth="1.8"
+              />
+              {activeSheet.placements.map((p, idx) => (
+                <g key={p.id}>
+                  <rect
+                    x={p.x}
+                    y={p.y}
+                    width={p.w}
+                    height={p.h}
+                    fill={CAT_FILLS[p.category] || '#e6dac8'}
+                    stroke="#4e3424"
+                    strokeWidth="0.9"
+                  />
+                  <g clipPath={`url(#cut-clip-${activeSheet.index}-${idx})`}>
+                    {p.w >= 24 && p.h >= 12 && (
+                      <text
+                        x={p.x + 2.5}
+                        y={p.y + 8.5}
+                        fontSize="6.1"
+                        fontFamily="monospace"
+                        fill="#221c16"
+                        fontWeight="600"
+                      >
+                        {p.shortLabel}
+                      </text>
+                    )}
+                    {p.w >= 24 && p.h >= 21 && (
+                      <text
+                        x={p.x + 2.5}
+                        y={p.y + 16.5}
+                        fontSize="5.6"
+                        fontFamily="monospace"
+                        fill="#5c3a21"
+                      >
+                        {p.w}×{p.h}
+                      </text>
+                    )}
+                  </g>
+                </g>
+              ))}
+            </svg>
+            <div className="field-grid-2" style={{ marginTop: 8 }}>
+              <button
+                id="btn-export-cutopt-png"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  exportCutOptimizerPNG(config, studioMeta, pricing, { respectGrain });
+                  onNotify('Diagrama de cortes 2D descargado (PNG).');
+                }}
+              >
+                Diagrama PNG
+              </button>
+              <button
+                id="btn-export-cutopt-pdf"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  printCutOptimizerPDF(config, studioMeta, pricing, { respectGrain });
+                  onNotify('Diagrama 2D listo para imprimir / PDF.');
+                }}
+              >
+                <Printer size={13} />
+                Imprimir / PDF
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 3. Calculation Mode, Currency & Waste */}
       <section className="control-section">
         <h2 className="section-heading">Modalidad de madera y merma</h2>
         <div className="seg-grid seg-grid-3">
@@ -159,7 +313,7 @@ export default function CostingTab({
         </div>
       </section>
 
-      {/* 3. Wood Summary by Thickness (Differentiating Legs, Boards, Back, Drawers) */}
+      {/* 4. Wood Summary by Thickness */}
       <section className="control-section">
         <div className="section-heading">
           <span>Madera por grosor y escuadría</span>
@@ -247,11 +401,11 @@ export default function CostingTab({
         )}
       </section>
 
-      {/* 4. Hardware, Glass & Finishing Auto-Count */}
+      {/* 5. Hardware, Glass & Finishing Auto-Count */}
       <section className="control-section">
         <h2 className="section-heading">Herrajes, vidrio y lustre</h2>
         <div className="cost-breakdown-line">
-          <span>Correderas telescópicas ({calc.hardware.slideLengthCm} cm)</span>
+          <span>Correderas ({calc.hardware.slideLengthCm} cm)</span>
           <strong>{calc.hardware.drawerCount} pares</strong>
         </div>
         <div className="cost-breakdown-line">
@@ -274,7 +428,7 @@ export default function CostingTab({
         </div>
       </section>
 
-      {/* 5. Editable Workshop Pricing & Margin */}
+      {/* 6. Editable Workshop Pricing & Margin */}
       <section className="control-section">
         <div className="section-heading">
           <span>Costos del taller y presupuesto</span>
@@ -288,7 +442,6 @@ export default function CostingTab({
           </button>
         </div>
 
-        {/* Live Cost Breakdown */}
         <div>
           <div className="cost-breakdown-line">
             <span>Madera y placas</span>

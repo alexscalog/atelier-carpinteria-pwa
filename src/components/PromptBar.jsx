@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Undo2, Redo2, ArrowRight } from 'lucide-react';
+import { Sparkles, Undo2, Redo2, ArrowRight, X } from 'lucide-react';
 
 const EXAMPLE_PROMPTS = [
   'Cómoda Luis XV 6 patas en nogal con tallado floral',
@@ -16,6 +16,8 @@ export default function PromptBar({
   canRedo,
   onUndo,
   onRedo,
+  mobileOpen = false,
+  onCloseMobile,
 }) {
   const [text, setText] = useState('');
 
@@ -31,16 +33,16 @@ export default function PromptBar({
   };
 
   return (
-    <div className="prompt-bar-wrap">
+    <div className={`prompt-bar-wrap ${mobileOpen ? 'mobile-open' : ''}`}>
       <form className="prompt-bar-inner" onSubmit={handleSubmit}>
-        <Sparkles size={17} className="prompt-icon" aria-hidden="true" />
+        <Sparkles size={16} className="prompt-icon" aria-hidden="true" />
         <input
           id="prompt-design-input"
           type="text"
           className="prompt-input"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder='Describí un cambio: ej. "6 patas torneadas, petiribí, tallado floral, 150 cm de ancho"'
+          placeholder='Ej: "6 patas torneadas, petiribí, tallado floral, 150 cm"'
           aria-label="Instrucción por prompt para modificar el mueble"
         />
         <button
@@ -64,9 +66,19 @@ export default function PromptBar({
           <Redo2 size={15} />
         </button>
         <button id="btn-apply-prompt" type="submit" className="btn btn-primary btn-sm">
-          Aplicar
+          <span>Aplicar</span>
           <ArrowRight size={14} />
         </button>
+        {onCloseMobile && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon mobile-only-btn"
+            onClick={onCloseMobile}
+            aria-label="Cerrar barra de prompt"
+          >
+            <X size={15} />
+          </button>
+        )}
       </form>
 
       {lastFeedback ? (

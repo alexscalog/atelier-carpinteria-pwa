@@ -10,6 +10,9 @@ import {
   APRON_STYLES,
   CARVING_PATTERNS,
   MODULE_TYPES,
+  DOOR_OVERLAY_MODES,
+  DRAWER_SLIDE_TYPES,
+  getHardwareTech,
   resizeModules,
   buildDefaultModules,
   getLayoutMetrics,
@@ -920,6 +923,80 @@ export default function InspectorPanel({
                 )}
               </section>
             )}
+
+            {/* Technical Clearances & Joinery Hardware (Luz/Holgura, Superpuesta/Embutida, Correderas) */}
+            <section className="control-section">
+              <h2 className="section-heading">Holguras y herrajes técnicos</h2>
+              {(() => {
+                const hwTech = getHardwareTech(config);
+                const updateTech = (patch) =>
+                  onUpdateConfig({
+                    ...config,
+                    hardwareTech: { ...hwTech, ...patch },
+                  });
+                const overlayInfo = DOOR_OVERLAY_MODES.find((o) => o.id === hwTech.doorOverlay);
+                return (
+                  <>
+                    <div className="field-row">
+                      <span className="field-header">Montaje de puertas y frentes</span>
+                      <div className="seg-grid seg-grid-3">
+                        {DOOR_OVERLAY_MODES.map((o) => (
+                          <button
+                            key={o.id}
+                            id={`overlay-${o.id}`}
+                            type="button"
+                            className={`seg-btn ${hwTech.doorOverlay === o.id ? 'active' : ''}`}
+                            onClick={() => updateTech({ doorOverlay: o.id })}
+                          >
+                            {o.name}
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                        {overlayInfo?.hingeType} · {overlayInfo?.desc}
+                      </div>
+                    </div>
+
+                    <div className="field-row">
+                      <label className="field-header" htmlFor="select-slide-type">
+                        <span>Tipo de correderas (descuento caja)</span>
+                      </label>
+                      <select
+                        id="select-slide-type"
+                        className="select-input"
+                        value={hwTech.drawerSlideType}
+                        onChange={(e) => updateTech({ drawerSlideType: e.target.value })}
+                      >
+                        {DRAWER_SLIDE_TYPES.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field-row">
+                      <div className="field-header">
+                        <span>Luz perimetral (holgura)</span>
+                        <span className="field-value">{hwTech.revealMm} mm</span>
+                      </div>
+                      <div className="seg-grid seg-grid-3">
+                        {[2, 3, 4].map((mm) => (
+                          <button
+                            key={mm}
+                            type="button"
+                            className={`seg-btn ${hwTech.revealMm === mm ? 'active' : ''}`}
+                            onClick={() => updateTech({ revealMm: mm })}
+                          >
+                            {mm} mm
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </section>
           </>
         )}
 

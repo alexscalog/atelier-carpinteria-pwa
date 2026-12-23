@@ -211,10 +211,28 @@ export function calculateWoodAndQuote(config, pricingInput = {}) {
     customRoughInches: 0.5,
   });
 
-  // 4. MÓDULOS: FRENTES, CAJAS DE CAJONES, ESTANTES Y VIDRIOS
+  // 4. MÓDULOS: FRENTES, CAJAS DE CAJONES, ESTANTES Y VIDRIOS (con holguras técnicas exactas)
+  const hwTech = config.hardwareTech || { doorOverlay: 'overlay', drawerSlideType: 'telescopica', revealMm: 3 };
+  const revealCm = (hwTech.revealMm ?? 3) / 10; // mm -> cm
+  const slideClearPerSideCm =
+    hwTech.drawerSlideType === 'madera' ? 0.2 : hwTech.drawerSlideType === 'oculta' ? 1.05 : 1.27;
+  // Overlay adds partial/full cover over stiles/dividers; inset sits flush inside opening minus reveal!
+  const overlayBonusW =
+    hwTech.doorOverlay === 'overlay'
+      ? T * 0.72
+      : hwTech.doorOverlay === 'half_overlay'
+        ? T * 0.36
+        : -revealCm * 2;
+  const overlayBonusH =
+    hwTech.doorOverlay === 'overlay'
+      ? T * 0.4
+      : hwTech.doorOverlay === 'half_overlay'
+        ? T * 0.2
+        : -revealCm * 2;
+
   const frontT = round1(Math.min(T * 0.85, 2.2));
   const shelfT = round1(Math.min(T * 0.75, 1.8));
-  const shelfD = round1(D - T * 2.1);
+  const shelfD = round1(D - T * 2.1 - (hwTech.doorOverlay === 'inset' ? frontT + 0.5 : 0));
 
   let drawerCount = 0;
   let doorCount = 0;
@@ -224,8 +242,10 @@ export function calculateWoodAndQuote(config, pricingInput = {}) {
   let glassAreaM2 = 0;
 
   (config.layout.modules || []).forEach((mod) => {
-    const modW = round1(Math.max(8, metrics.colWidths[mod.col] - 0.8));
-    const modH = round1(Math.max(8, metrics.rowHeights[mod.row] - 0.8));
+    const openingW = metrics.colWidths[mod.col];
+    const openingH = metrics.rowHeights[mod.row];
+    const modW = round1(Math.max(8, openingW + overlayBonusW - revealCm));
+    const modH = round1(Math.max(8, openingH + overlayBonusH - revealCm));
 
     // Internal shelves
     if (mod.type !== 'drawer' && mod.shelves > 0) {
@@ -233,7 +253,7 @@ export function calculateWoodAndQuote(config, pricingInput = {}) {
         category: 'Estantes',
         name: `Estantes internos (Col ${mod.col + 1}, Fila ${mod.row + 1})`,
         qty: mod.shelves,
-        lengthCm: round1(metrics.colWidths[mod.col] - 0.4),
+        lengthCm: round1(openingW - 0.3),
         widthCm: shelfD,
         thicknessCm: shelfT,
         woodRole: 'body',
@@ -249,7 +269,7 @@ export function calculateWoodAndQuote(config, pricingInput = {}) {
 
       addPart({
         category: 'Frentes',
-        name: `Frente de cajón (Col ${mod.col + 1}, Fila ${mod.row + 1})`,
+        name: `Frente cajón (${mod.col + 1},${mod.row + 1}) [${hwTech.doorOverlay === 'inset' ? 'Emb.' : 'Sup.'}]`,
         qty: 1,
         lengthCm: modW,
         widthCm: modH,
@@ -258,10 +278,10 @@ export function calculateWoodAndQuote(config, pricingInput = {}) {
         woodName: bodyWood.name,
       });
 
-      // Inner drawer box pieces (1.2 cm thick sides/back + 0.9 cm bottom)
-      const boxD = round1(D - T * 2.2);
-      const boxH = round1(modH * 0.72);
-      const boxW = round1(modW - 1.8);
+      // Exact inner drawer box width accounting for selected drawer slide clearance (e.g. 2 × 12.7 mm = 2.54 cm!)
+      const boxD = round1(D - T * 2.2 - (hwTech.doorOverlay === 'inset' ? frontT : 0));
+      const boxH = round1(Math.max(7, openingH * 0.72));
+      const boxW = round1(Math.max(8, openingW - slideClearPerSideCm * 2));
 
       addPart({
         category: 'Interiores (Cajones)',
@@ -277,7 +297,7 @@ export function calculateWoodAndQuote(config, pricingInput = {}) {
         category: 'Interiores (Cajones)',
         name: `Caja cajón (${mod.col + 1},${mod.row + 1}) — trasera y frente int.`,
         qty: 2,
-        lengthCm: boxW,
+        lengthCm: round1(Math.max(5, boxW - 3.0)), // Inside two 1.5 cm drawer sides
         widthCm: boxH,
         thicknessCm: 1.5,
         woodRole: 'drawer_box',
@@ -287,8 +307,8 @@ export function calculateWoodAndQuote(config, pricingInput = {}) {
         category: 'Fondo',
         name: `Fondo de cajón (${mod.col + 1},${mod.row + 1})`,
         qty: 1,
-        lengthCm: boxW,
-        widthCm: boxD,
+        lengthCm: round1(Math.max(5, boxW - 1.4)),
+        widthCm: round1(Math.max(5, boxD - 1.4)),
         thicknessCm: 0.6,
         woodRole: 'back',
         woodName: 'Terciado / MDF 6 mm',

@@ -9,6 +9,8 @@ import {
   ReceiptText,
   FileSpreadsheet,
   Hammer,
+  LayoutPanelTop,
+  Scissors,
 } from 'lucide-react';
 import {
   exportRealisticSingleView,
@@ -22,7 +24,10 @@ import {
   printClientQuotePDF,
   exportWorkshopToolsGuidePNG,
   printWorkshopToolsGuidePDF,
+  exportCutOptimizerPNG,
+  printCutOptimizerPDF,
 } from '../engine/exporters';
+import { print1to1TemplatePDF } from '../engine/templateExporter';
 
 export default function ExportModal({
   config,
@@ -395,6 +400,90 @@ export default function ExportModal({
               >
                 <Printer size={14} />
                 Imprimir / PDF
+              </button>
+            </div>
+          </div>
+
+          {/* 6. 2D Sheet Cut Optimizer Diagram */}
+          <div className="export-option-card">
+            <div className="export-option-info">
+              <h3>6. Diagrama de Cortes 2D en Placa</h3>
+              <p>
+                Acomoda visualmente todas las tablas sobre placas estándar ({pricing.boardPreset} cm, sierra 3 mm)
+                para minimizar desperdicio en la escuadradora.
+              </p>
+            </div>
+            <div className="export-option-actions">
+              <button
+                id="btn-export-modal-cutopt-png"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyKey !== null}
+                onClick={() =>
+                  runExport(
+                    'cutopt-png',
+                    () => exportCutOptimizerPNG(config, studioMeta, pricing, { respectGrain: true }),
+                    'Diagrama de cortes 2D descargado (PNG).'
+                  )
+                }
+              >
+                <LayoutPanelTop size={14} />
+                Diagrama PNG
+              </button>
+              <button
+                id="btn-export-modal-cutopt-pdf"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyKey !== null}
+                onClick={() =>
+                  runExport(
+                    'cutopt-pdf',
+                    () => printCutOptimizerPDF(config, studioMeta, pricing, { respectGrain: true }),
+                    'Diagrama de cortes 2D listo para imprimir / PDF.'
+                  )
+                }
+              >
+                <Printer size={14} />
+                Imprimir / PDF
+              </button>
+            </div>
+          </div>
+
+          {/* 7. 1:1 Real-Scale Printable A4 Templates */}
+          <div className="export-option-card">
+            <div className="export-option-info">
+              <h3>7. Plantillas Imprimibles 1:1 (Hojas A4)</h3>
+              <p>
+                Siluetas en tamaño real con cuadrado de verificación 5×5 cm y cruces de registro para
+                pegar sobre la madera y cortar en sierra sinfín.
+              </p>
+            </div>
+            <div className="export-option-actions">
+              <button
+                id="btn-export-modal-tpl-leg"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyKey !== null || config.legs.count === 0}
+                onClick={() => {
+                  const res = print1to1TemplatePDF(config, studioMeta, 'leg');
+                  onNotify(`Plantilla 1:1 de pata lista (${res.pageCount} hoja${res.pageCount > 1 ? 's' : ''} A4).`);
+                }}
+              >
+                <Scissors size={14} />
+                Pata 1:1 (A4)
+              </button>
+              <button
+                id="btn-export-modal-tpl-apron"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyKey !== null || config.apronStyle === 'ninguno'}
+                onClick={() => {
+                  const res = print1to1TemplatePDF(config, studioMeta, 'apron', { halfSymmetric: true });
+                  onNotify(`Plantilla 1:1 de faldón lista (${res.pageCount} hoja${res.pageCount > 1 ? 's' : ''} A4).`);
+                }}
+              >
+                <Scissors size={14} />
+                Faldón 1:1 (A4)
               </button>
             </div>
           </div>

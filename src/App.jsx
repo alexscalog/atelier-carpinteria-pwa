@@ -5,6 +5,9 @@ import {
   Eye,
   Ruler,
   Smartphone,
+  Sparkles,
+  SlidersHorizontal,
+  Maximize2,
 } from 'lucide-react';
 import DemeterLogo from './components/DemeterLogo';
 import Viewport3D from './components/Viewport3D';
@@ -36,6 +39,14 @@ export default function App() {
   const [selectedPart, setSelectedPart] = useState(null);
   const [openAmount, setOpenAmount] = useState(0);
   const [explodeAmount, setExplodeAmount] = useState(0);
+
+  // Interactive 3D carpenter helpers
+  const [measureMode, setMeasureMode] = useState(false);
+  const [showScaleRef, setShowScaleRef] = useState(false);
+
+  // Mobile responsive navigation controls
+  const [mobilePromptOpen, setMobilePromptOpen] = useState(false);
+  const [mobileFocus3D, setMobileFocus3D] = useState(false);
 
   const [promptFeedback, setPromptFeedback] = useState('');
   const [toast, setToast] = useState('');
@@ -171,72 +182,120 @@ export default function App() {
   };
 
   return (
-    <div className="studio-shell">
+    <div className={`studio-shell ${mobileFocus3D ? 'mobile-focus-3d' : ''}`}>
+      {/* Harmonic Responsive Header (1 clean row on desktop, 2 tidy non-overlapping rows on mobile) */}
       <header className="studio-header">
-        <div className="brand-group">
-          <div className="brand-mark" aria-hidden="true">
-            <DemeterLogo size={34} />
+        <div className="header-primary-row">
+          <div className="brand-group">
+            <div className="brand-mark" aria-hidden="true">
+              <DemeterLogo size={32} />
+            </div>
+            <div className="brand-text">
+              <h1 className="brand-title">{studioMeta.workshopName || 'Atelier Demeter'}</h1>
+              <span className="brand-sub">Ebanistería Clásica · Estudio 3D</span>
+            </div>
           </div>
-          <div className="brand-text">
-            <h1 className="brand-title">{studioMeta.workshopName || 'Atelier Demeter'}</h1>
-            <span className="brand-sub">Ebanistería Clásica · Estudio 3D</span>
+
+          <div className="header-center desktop-mode-switch">
+            <div className="mode-switch" role="group" aria-label="Modo de visualización">
+              <button
+                id="mode-realistic-btn"
+                type="button"
+                className={`mode-switch-btn ${viewMode === 'realistic' ? 'active' : ''}`}
+                onClick={() => setViewMode('realistic')}
+              >
+                <Eye size={15} />
+                <span>Vista Realista</span>
+              </button>
+              <button
+                id="mode-technical-btn"
+                type="button"
+                className={`mode-switch-btn ${viewMode === 'technical' ? 'active' : ''}`}
+                onClick={() => setViewMode('technical')}
+              >
+                <Ruler size={15} />
+                <span>Plano Técnico 3D</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="header-actions">
+            {installPromptEvent && (
+              <button
+                id="btn-install-pwa"
+                type="button"
+                className="btn btn-ghost"
+                onClick={handleInstallPwa}
+                title="Instalar como aplicación en este dispositivo"
+              >
+                <Smartphone size={15} />
+                <span className="action-label">Instalar</span>
+              </button>
+            )}
+            <button
+              id="btn-open-projects"
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setShowProjects(true)}
+              aria-label="Proyectos guardados"
+            >
+              <FolderOpen size={15} />
+              <span className="action-label">Proyectos</span>
+            </button>
+            <button
+              id="btn-open-export"
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setShowExport(true)}
+              aria-label="Exportar vistas y planos"
+            >
+              <Download size={15} />
+              <span className="action-label">Exportar</span>
+            </button>
           </div>
         </div>
 
-        <div className="header-center">
-          <div className="mode-switch" role="group" aria-label="Modo de visualización">
+        {/* Dedicated Clean Mobile Sub-bar (never collides with Atelier Demeter brand!) */}
+        <div className="mobile-subbar">
+          <div className="mode-switch mobile-mode-switch" role="group" aria-label="Modo 3D móvil">
             <button
-              id="mode-realistic-btn"
               type="button"
               className={`mode-switch-btn ${viewMode === 'realistic' ? 'active' : ''}`}
               onClick={() => setViewMode('realistic')}
             >
-              <Eye size={15} />
-              <span>Vista Realista</span>
+              <Eye size={14} />
+              <span>Realista</span>
             </button>
             <button
-              id="mode-technical-btn"
               type="button"
               className={`mode-switch-btn ${viewMode === 'technical' ? 'active' : ''}`}
               onClick={() => setViewMode('technical')}
             >
-              <Ruler size={15} />
-              <span>Plano Técnico 3D</span>
+              <Ruler size={14} />
+              <span>Plano 3D</span>
             </button>
           </div>
-        </div>
 
-        <div className="header-actions">
-          {installPromptEvent && (
+          <div className="mobile-subbar-actions">
             <button
-              id="btn-install-pwa"
+              id="btn-mobile-prompt"
               type="button"
-              className="btn btn-ghost"
-              onClick={handleInstallPwa}
-              title="Instalar como aplicación en este dispositivo"
+              className={`btn btn-sm ${mobilePromptOpen ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setMobilePromptOpen((v) => !v)}
             >
-              <Smartphone size={15} />
-              <span>Instalar PWA</span>
+              <Sparkles size={13} />
+              <span>Prompt</span>
             </button>
-          )}
-          <button
-            id="btn-open-projects"
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setShowProjects(true)}
-          >
-            <FolderOpen size={15} />
-            <span>Proyectos</span>
-          </button>
-          <button
-            id="btn-open-export"
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setShowExport(true)}
-          >
-            <Download size={15} />
-            <span>Exportar</span>
-          </button>
+            <button
+              id="btn-mobile-focus3d"
+              type="button"
+              className={`btn btn-sm ${mobileFocus3D ? 'btn-brass' : 'btn-secondary'}`}
+              onClick={() => setMobileFocus3D((v) => !v)}
+            >
+              {mobileFocus3D ? <SlidersHorizontal size={13} /> : <Maximize2 size={13} />}
+              <span>{mobileFocus3D ? 'Editar' : 'Solo 3D'}</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -250,6 +309,8 @@ export default function App() {
             canRedo={future.length > 0}
             onUndo={handleUndo}
             onRedo={handleRedo}
+            mobileOpen={mobilePromptOpen}
+            onCloseMobile={() => setMobilePromptOpen(false)}
           />
 
           <Viewport3D
@@ -261,13 +322,20 @@ export default function App() {
             onChangeOpenAmount={setOpenAmount}
             explodeAmount={explodeAmount}
             onChangeExplodeAmount={setExplodeAmount}
+            measureMode={measureMode}
+            onToggleMeasureMode={() => setMeasureMode((m) => !m)}
+            showScaleRef={showScaleRef}
+            onToggleScaleRef={() => setShowScaleRef((s) => !s)}
           />
         </section>
 
         <InspectorPanel
           config={config}
           activeTab={activeTab}
-          onTabChange={setActiveTab}
+          onTabChange={(tab) => {
+            setActiveTab(tab);
+            if (mobileFocus3D) setMobileFocus3D(false);
+          }}
           selectedPart={selectedPart}
           onSelectPart={handleSelectPart}
           onUpdateConfig={(nextCfg) => commitConfig(nextCfg, true)}

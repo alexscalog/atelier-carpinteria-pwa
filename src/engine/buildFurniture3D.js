@@ -508,8 +508,17 @@ export function buildFurniture3D(config, options = {}) {
   const modulesGroup = new THREE.Group();
   modulesGroup.position.y = legH;
 
-  const frontGap = 0.004;
+  const hwTech = config.hardwareTech || { doorOverlay: 'overlay', drawerSlideType: 'telescopica', revealMm: 3 };
+  const frontGap = ((hwTech.revealMm ?? 3) / 10) * CM;
   const frontT = Math.min(T * 0.85, 0.022);
+  const isInset = hwTech.doorOverlay === 'inset';
+  const isHalfOverlay = hwTech.doorOverlay === 'half_overlay';
+  const overlayExpandW = isInset ? -frontGap * 2 : isHalfOverlay ? T * 0.34 - frontGap : T * 0.72 - frontGap;
+  const overlayExpandH = isInset ? -frontGap * 2 : isHalfOverlay ? T * 0.18 - frontGap : T * 0.38 - frontGap;
+  const frontPlaneZ = isInset ? D / 2 - frontT / 2 - 0.001 : D / 2 + frontT / 2;
+  const hingePlaneZ = isInset ? D / 2 - frontT : D / 2;
+  const slideClearM =
+    (hwTech.drawerSlideType === 'madera' ? 0.2 : hwTech.drawerSlideType === 'oculta' ? 1.05 : 1.27) * CM;
 
   (config.layout.modules || []).forEach((mod) => {
     const modSelected = isPartSelected('module', mod.id);
@@ -518,8 +527,8 @@ export function buildFurniture3D(config, options = {}) {
     const bayCenterX = (layoutM.colCenters[mod.col] ?? 0) * CM;
     const cellTopY = (layoutM.rowTops[mod.row] ?? (T / CM + layoutM.innerH)) * CM;
     const cellCenterY = (layoutM.rowCenters[mod.row] ?? (T / CM + layoutM.innerH / 2)) * CM;
-    const modW = Math.max(0.06, bayW - frontGap * 2);
-    const modH = Math.max(0.06, rowH - frontGap * 2);
+    const modW = Math.max(0.06, bayW + overlayExpandW);
+    const modH = Math.max(0.06, rowH + overlayExpandH);
 
     // Effective carving for this module (global or override)
     const effectiveCarving =
@@ -534,7 +543,7 @@ export function buildFurniture3D(config, options = {}) {
 
     // Internal shelves (for doors, glass doors, and open bays)
     if (mod.type !== 'drawer' && mod.shelves > 0) {
-      const shelfDepth = D - T * 2.1;
+      const shelfDepth = D - T * 2.1 - (isInset ? frontT + 0.005 : 0);
       const shelfThickness = Math.min(T * 0.75, 0.018);
       const tiltRad = ((mod.shelfTilt || 0) * Math.PI) / 180;
       for (let s = 1; s <= mod.shelves; s++) {
@@ -545,7 +554,7 @@ export function buildFurniture3D(config, options = {}) {
           { partType: 'module', partId: mod.id, label: `Estante (${mod.col + 1},${mod.row + 1})` },
           isTechnical
         );
-        shelfMesh.position.set(bayCenterX, sy, -T * 0.35 + explodeM * 0.4);
+        shelfMesh.position.set(bayCenterX, sy, -T * 0.35 - (isInset ? frontT * 0.45 : 0) + explodeM * 0.4);
         shelfMesh.rotation.x = tiltRad;
         modulesGroup.add(shelfMesh);
       }
@@ -565,7 +574,7 @@ export function buildFurniture3D(config, options = {}) {
     if (mod.type === 'drawer') {
       const drawerGroup = new THREE.Group();
       const slideOut = openAmount * (D * 0.52) + explodeM * 1.1;
-      drawerGroup.position.set(bayCenterX, cellCenterY, D / 2 + frontT / 2 + slideOut);
+      drawerGroup.position.set(bayCenterX, cellCenterY, frontPlaneZ + slideOut);
 
       // Framed drawer front: outer frame + inset carved panel
       const frameBorder = Math.min(0.022, modH * 0.14);
@@ -591,9 +600,9 @@ export function buildFurniture3D(config, options = {}) {
       drawerGroup.add(carvedPanel);
 
       // Real inner drawer box (visible when drawer opens or explodes)
-      const boxD = D - T * 2.2;
-      const boxH = modH * 0.72;
-      const boxW = modW - 0.018;
+      const boxD = D - T * 2.2 - (isInset ? frontT : 0);
+      const boxH = rowH * 0.7;
+      const boxW = Math.max(0.06, bayW - slideClearM * 2);
       const wallT = 0.012;
 
       const dBottom = createPartMesh(
@@ -646,7 +655,7 @@ export function buildFurniture3D(config, options = {}) {
 
       const pivot = new THREE.Group();
       const hingeX = bayCenterX + (isLeftHinge ? -modW / 2 : modW / 2);
-      pivot.position.set(hingeX, cellCenterY, D / 2 + explodeM * 1.1);
+      pivot.position.set(hingeX, cellCenterY, hingePlaneZ + explodeM * 1.1);
       const swingAngle = openAmount * (Math.PI * 0.56) * (isLeftHinge ? -1 : 1);
       pivot.rotation.y = swingAngle;
 

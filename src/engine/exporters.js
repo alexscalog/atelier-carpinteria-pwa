@@ -3,6 +3,7 @@ import { buildFurniture3D } from './buildFurniture3D';
 import { getTechnicalSpecs, getWoodById, getLayoutMetrics } from '../model/furnitureSchema';
 import { calculateWoodAndQuote, formatMoney } from './woodCalculator';
 import { analyzeWorkshopPlan } from './workshopTools';
+import { optimizeBoardCuts } from './cutOptimizer';
 
 /**
  * Draws the minimalist Greek line-art bust of Goddess Demeter medallion onto a 2D export canvas.
@@ -1519,4 +1520,142 @@ export function printWorkshopToolsGuidePDF(config, meta, pricing) {
     `${slugify(config.name)}-guia-herramientas-taller.png`
   );
 }
+
+/**
+ * EXPORT 6: 2D Sheet Cut Optimizer Visual Diagram (A4 Landscape PNG / PDF)
+ */
+export function generateCutOptimizerDataUrl(config, meta, pricing, { respectGrain = true, kerfCm = 0.3 } = {}) {
+  const calc = calculateWoodAndQuote(config, pricing);
+  const opt = optimizeBoardCuts(calc.parts, calc.summary.boardSpec, { respectGrain, kerfCm });
+
+  const W = 2480;
+  const H = 1754;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#1c1814';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(44, 44, W - 88, H - 88);
+
+  // Header
+  ctx.fillStyle = '#f7f4ee';
+  ctx.fillRect(46, 46, W - 92, 146);
+  ctx.strokeStyle = 'rgba(34,28,22,0.18)';
+  ctx.beginPath();
+  ctx.moveTo(46, 192);
+  ctx.lineTo(W - 46, 192);
+  ctx.stroke();
+
+  drawDemeterEmblem(ctx, 74, 68, 98);
+
+  ctx.fillStyle = '#4e3424';
+  ctx.font = '700 18px monospace';
+  ctx.fillText('DIAGRAMA DE CORTES EN PLACA 2D — OPTIMIZADOR DE TALLER', 194, 96);
+
+  ctx.fillStyle = '#221c16';
+  ctx.font = '600 38px Cinzel, Georgia, serif';
+  ctx.fillText(config.name || 'Mueble de Estilo', 194, 142);
+
+  ctx.fillStyle = '#5a4f43';
+  ctx.font = '500 18px monospace';
+  ctx.fillText(
+    `PLACA: ${opt.boardSpec.length}×${opt.boardSpec.width} cm  ·  PLACAS: ${opt.boardCount}  ·  APROVECHAMIENTO: ${opt.efficiencyPct}%  ·  SIERRA: ${opt.kerfMm} mm  ·  VETA: ${respectGrain ? 'RESPETADA' : 'LIBRE'}`,
+    194,
+    176
+  );
+
+  // Grid of boards (up to 4 per page cleanly)
+  const sheetsToDraw = opt.sheets.slice(0, 4);
+  const cols = sheetsToDraw.length === 1 ? 1 : 2;
+  const rows = Math.ceil(sheetsToDraw.length / cols);
+  const areaX = 76;
+  const areaY = 224;
+  const areaW = W - 152;
+  const areaH = H - 300;
+  const cellW = areaW / cols;
+  const cellH = areaH / rows;
+
+  const catColors = {
+    Estructura: '#e9dfd0',
+    Tapa: '#dec8ab',
+    Frentes: '#d6be9c',
+    Estantes: '#ede4d5',
+    'Interiores (Cajones)': '#e2e6de',
+  };
+
+  sheetsToDraw.forEach((sh, idx) => {
+    const c = idx % cols;
+    const r = Math.floor(idx / cols);
+    const ox = areaX + c * cellW + 18;
+    const oy = areaY + r * cellH + 38;
+    const maxW = cellW - 44;
+    const maxH = cellH - 72;
+
+    const scale = Math.min(maxW / sh.lengthCm, maxH / sh.widthCm);
+    const bw = sh.lengthCm * scale;
+    const bh = sh.widthCm * scale;
+
+    ctx.fillStyle = '#221c16';
+    ctx.font = '700 20px monospace';
+    ctx.fillText(
+      `PLACA #${sh.index} (${sh.lengthCm} × ${sh.widthCm} cm) — ${sh.placements.length} piezas · Uso ${sh.efficiencyPct}%`,
+      ox,
+      oy - 12
+    );
+
+    // Unused board background with subtle hatch look
+    ctx.fillStyle = '#f4f1ea';
+    ctx.fillRect(ox, oy, bw, bh);
+    ctx.strokeStyle = '#1c1814';
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(ox, oy, bw, bh);
+
+    // Placed cut pieces
+    sh.placements.forEach((p) => {
+      const px = ox + p.x * scale;
+      const py = oy + p.y * scale;
+      const pw = p.w * scale;
+      const ph = p.h * scale;
+
+      ctx.fillStyle = catColors[p.category] || '#e8decb';
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeStyle = '#4e3424';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(px, py, pw, ph);
+
+      if (pw > 56 && ph > 24) {
+        ctx.fillStyle = '#221c16';
+        ctx.font = '700 13px sans-serif';
+        ctx.fillText(p.shortLabel, px + 6, py + 17, pw - 10);
+        if (ph > 38) {
+          ctx.fillStyle = '#5c3a21';
+          ctx.font = '600 12px monospace';
+          ctx.fillText(`${p.w}×${p.h}`, px + 6, py + 33, pw - 10);
+        }
+      }
+    });
+  });
+
+  return canvas.toDataURL('image/png');
+}
+
+export function exportCutOptimizerPNG(config, meta, pricing, options) {
+  const dataUrl = generateCutOptimizerDataUrl(config, meta, pricing, options);
+  downloadDataUrl(dataUrl, `${slugify(config.name)}-diagrama-cortes-2d.png`);
+}
+
+export function printCutOptimizerPDF(config, meta, pricing, options) {
+  const dataUrl = generateCutOptimizerDataUrl(config, meta, pricing, options);
+  return openPrintWindow(
+    dataUrl,
+    `Diagrama de Cortes 2D — ${config.name || 'Mueble'}`,
+    'landscape',
+    `${slugify(config.name)}-diagrama-cortes-2d.png`
+  );
+}
+
 

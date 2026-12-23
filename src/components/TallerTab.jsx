@@ -8,15 +8,18 @@ import {
   CheckCircle2,
   Printer,
   FileDown,
+  Scissors,
 } from 'lucide-react';
 import { analyzeWorkshopPlan } from '../engine/workshopTools';
 import {
   exportWorkshopToolsGuidePNG,
   printWorkshopToolsGuidePDF,
 } from '../engine/exporters';
+import { print1to1TemplatePDF } from '../engine/templateExporter';
 
 export default function TallerTab({ config, pricing, studioMeta, onNotify }) {
   const [checkedSteps, setCheckedSteps] = useState({});
+  const [halfSymmetricApron, setHalfSymmetricApron] = useState(true);
 
   const plan = useMemo(() => analyzeWorkshopPlan(config, pricing), [config, pricing]);
 
@@ -64,6 +67,60 @@ export default function TallerTab({ config, pricing, studioMeta, onNotify }) {
           </button>
         </div>
       </div>
+
+      {/* NEW: 1:1 Real-Scale Printable A4 Templates */}
+      <section className="control-section">
+        <div className="section-heading">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Scissors size={12} /> Plantillas 1:1 (A4 pegables)
+          </span>
+          <span>Escala real</span>
+        </div>
+        <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+          Imprimí al 100% en hojas A4 con cuadrado de control 5×5 cm y cruces de registro para pegar sobre la madera y cortar en sinfín.
+        </div>
+
+        <div className="toggle-row">
+          <span style={{ fontSize: 12 }}>Faldón en media plantilla simétrica (ahorra 50% papel)</span>
+          <button
+            type="button"
+            className={`toggle-switch ${halfSymmetricApron ? 'on' : ''}`}
+            onClick={() => setHalfSymmetricApron((v) => !v)}
+            aria-pressed={halfSymmetricApron}
+          />
+        </div>
+
+        <div className="field-grid-2">
+          <button
+            id="btn-template-1to1-leg"
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={config.legs.count === 0}
+            onClick={() => {
+              const res = print1to1TemplatePDF(config, studioMeta, 'leg');
+              onNotify(`Plantilla 1:1 de pata generada (${res.pageCount} hoja${res.pageCount > 1 ? 's' : ''} A4).`);
+            }}
+          >
+            <Printer size={13} />
+            Pata 1:1 (A4)
+          </button>
+          <button
+            id="btn-template-1to1-apron"
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={config.apronStyle === 'ninguno'}
+            onClick={() => {
+              const res = print1to1TemplatePDF(config, studioMeta, 'apron', {
+                halfSymmetric: halfSymmetricApron,
+              });
+              onNotify(`Plantilla 1:1 de faldón generada (${res.pageCount} hoja${res.pageCount > 1 ? 's' : ''} A4).`);
+            }}
+          >
+            <Printer size={13} />
+            Faldón 1:1 (A4)
+          </button>
+        </div>
+      </section>
 
       {/* 1. Structural & Carpentry Design Alerts */}
       <section className="control-section">

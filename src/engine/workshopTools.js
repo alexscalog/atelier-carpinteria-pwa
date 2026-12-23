@@ -115,8 +115,22 @@ export function analyzeWorkshopPlan(config, pricing = {}) {
     });
   }
 
+  const hwTech = config.hardwareTech || { doorOverlay: 'overlay', drawerSlideType: 'telescopica', revealMm: 3 };
+  const hingeLabel =
+    hwTech.doorOverlay === 'inset'
+      ? 'bisagra supercodo (embutida)'
+      : hwTech.doorOverlay === 'half_overlay'
+        ? 'bisagra semicodo (9 mm)'
+        : 'bisagra recta (superpuesta)';
+  const slideLabel =
+    hwTech.drawerSlideType === 'madera'
+      ? 'guías de madera (-2 mm/lado)'
+      : hwTech.drawerSlideType === 'oculta'
+        ? 'correderas ocultas (-10.5 mm/lado)'
+        : 'correderas telescópicas (-12.7 mm/lado)';
+
   const drillBits = ['mecha avellanadora', 'puntas PH2 / Torx'];
-  if (hasAnyDoors) drillBits.unshift('mecha copa Forstner Ø35 mm (para bisagras cazoleta)');
+  if (hasAnyDoors) drillBits.unshift(`mecha copa Forstner Ø35 mm (${hingeLabel})`);
   if (config.hardwareStyle !== 'ninguno') drillBits.push('mecha madera Ø4–5 mm (tiradores)');
   if (hasShelves) drillBits.push('mecha Ø5 mm + tope de profundidad (soportes de estantes)');
 
@@ -124,7 +138,7 @@ export function analyzeWorkshopPlan(config, pricing = {}) {
     id: 'drill-driver',
     name: 'Taladro y atornillador inalámbrico',
     priority: 'esencial',
-    reason: 'Armado de estructura, fijación de correderas, bisagras, herrajes y patas.',
+    reason: `Armado de estructura, herrajes con luz de ${hwTech.revealMm} mm${hasDrawers ? ` y ${slideLabel}` : ''}.`,
     accessories: `Accesorios: ${drillBits.join(', ')}.`,
   });
 

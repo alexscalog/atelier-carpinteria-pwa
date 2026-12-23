@@ -150,6 +150,27 @@ export const MODULE_TYPES = [
   { id: 'open', name: 'Estantes abiertos', short: 'Abierto' },
 ];
 
+export const DOOR_OVERLAY_MODES = [
+  { id: 'overlay', name: 'Superpuesta', hingeType: 'Bisagra recta (codo 0)', desc: 'Cubre el canto del lateral' },
+  { id: 'half_overlay', name: 'Semisuperp.', hingeType: 'Bisagra semicodo (9 mm)', desc: 'Cubre medio canto' },
+  { id: 'inset', name: 'Embutida', hingeType: 'Bisagra supercodo (16 mm)', desc: 'Al ras dentro del marco' },
+];
+
+export const DRAWER_SLIDE_TYPES = [
+  { id: 'telescopica', name: 'Telescópica (12.7 mm/lado)', sideClearanceMm: 12.7 },
+  { id: 'oculta', name: 'Oculta bajo cajón (10.5 mm)', sideClearanceMm: 10.5 },
+  { id: 'madera', name: 'Guía de madera (2 mm/lado)', sideClearanceMm: 2.0 },
+];
+
+export function getHardwareTech(config) {
+  const raw = config?.hardwareTech || {};
+  return {
+    doorOverlay: raw.doorOverlay || 'overlay',
+    drawerSlideType: raw.drawerSlideType || 'telescopica',
+    revealMm: Number.isFinite(Number(raw.revealMm)) ? Number(raw.revealMm) : 3,
+  };
+}
+
 /**
  * Normalizes an array of relative weights to the desired length (defaulting to equal weights).
  */

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Ruler, User, RotateCcw } from 'lucide-react';
 import { buildFurniture3D } from '../engine/buildFurniture3D';
 import { getTechnicalSpecs } from '../model/furnitureSchema';
 
@@ -9,8 +10,97 @@ const CAMERA_PRESETS = [
   { id: 'front', label: 'Frente' },
   { id: 'side', label: 'Lateral' },
   { id: 'detail', label: 'Detalle' },
-  { id: 'iso', label: 'Isométrica' },
+  { id: 'iso', label: 'Iso' },
 ];
+
+/**
+ * Builds a tasteful 172 cm architectural human scale reference + subtle studio wall/baseboard.
+ */
+function createScaleReferenceGroup(furnitureWidthM, furnitureDepthM) {
+  const group = new THREE.Group();
+  group.name = 'ScaleReferenceGroup';
+
+  // Stylized translucent architectural standing silhouette (exact 1.72 m = 172 cm height)
+  const fig = new THREE.Group();
+  const figMat = new THREE.MeshStandardMaterial({
+    color: 0x7c7063,
+    transparent: true,
+    opacity: 0.34,
+    roughness: 0.85,
+  });
+
+  // Legs (0..0.84 m)
+  const legGeo = new THREE.CylinderGeometry(0.055, 0.042, 0.84, 14);
+  const legL = new THREE.Mesh(legGeo, figMat);
+  legL.position.set(-0.085, 0.42, 0);
+  const legR = new THREE.Mesh(legGeo, figMat);
+  legR.position.set(0.085, 0.42, 0);
+
+  // Pelvis & Torso (0.84..1.44 m)
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.13, 0.58, 18), figMat);
+  torso.scale.set(1, 1, 0.62);
+  torso.position.set(0, 1.13, 0);
+
+  // Shoulders capsule
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), figMat);
+  shoulders.scale.set(1.12, 0.42, 0.58);
+  shoulders.position.set(0, 1.41, 0);
+
+  // Arms
+  const armGeo = new THREE.CylinderGeometry(0.04, 0.032, 0.56, 12);
+  const armL = new THREE.Mesh(armGeo, figMat);
+  armL.position.set(-0.22, 1.12, 0);
+  armL.rotation.z = 0.09;
+  const armR = new THREE.Mesh(armGeo, figMat);
+  armR.position.set(0.22, 1.12, 0);
+  armR.rotation.z = -0.09;
+
+  // Neck & Head (top at exact 1.72 m)
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.09, 12), figMat);
+  neck.position.set(0, 1.49, 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 18, 16), figMat);
+  head.scale.set(0.88, 1.08, 0.94);
+  head.position.set(0, 1.61, 0);
+
+  fig.add(legL, legR, torso, shoulders, armL, armR, neck, head);
+  fig.position.set(-(furnitureWidthM / 2 + 0.44), 0, -0.06);
+  group.add(fig);
+
+  // Subtle architectural height marker line at 1.72 m
+  const tickPts = [
+    new THREE.Vector3(-(furnitureWidthM / 2 + 0.72), 1.72, -0.06),
+    new THREE.Vector3(-(furnitureWidthM / 2 + 0.18), 1.72, -0.06),
+  ];
+  const tickLine = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(tickPts),
+    new THREE.LineBasicMaterial({ color: 0x9e7438, transparent: true, opacity: 0.65 })
+  );
+  group.add(tickLine);
+
+  // Subtle minimalist room backdrop wall + baseboard (zócalo) behind the furniture
+  const wallZ = -(furnitureDepthM / 2 + 0.24);
+  const wallW = Math.max(3.4, furnitureWidthM + 1.8);
+  const wall = new THREE.Mesh(
+    new THREE.PlaneGeometry(wallW, 2.35),
+    new THREE.MeshStandardMaterial({
+      color: 0xf4efe6,
+      roughness: 0.96,
+      transparent: true,
+      opacity: 0.72,
+    })
+  );
+  wall.position.set(0, 1.175, wallZ);
+  wall.receiveShadow = true;
+
+  const baseboard = new THREE.Mesh(
+    new THREE.BoxGeometry(wallW, 0.11, 0.018),
+    new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.85 })
+  );
+  baseboard.position.set(0, 0.055, wallZ + 0.01);
+  group.add(wall, baseboard);
+
+  return group;
+}
 
 export default function Viewport3D({
   config,
@@ -21,6 +111,10 @@ export default function Viewport3D({
   onChangeOpenAmount,
   explodeAmount,
   onChangeExplodeAmount,
+  measureMode,
+  onToggleMeasureMode,
+  showScaleRef,
+  onToggleScaleRef,
 }) {
   const hostRef = useRef(null);
   const sceneRef = useRef(null);
@@ -28,10 +122,20 @@ export default function Viewport3D({
   const rendererRef = useRef(null);
   const controlsRef = useRef(null);
   const furnitureGroupRef = useRef(null);
+  const scaleGroupRef = useRef(null);
+  const measureGroupRef = useRef(null);
   const lightsRef = useRef({});
   const floorRef = useRef(null);
   const camAnimRef = useRef(null);
+
+  // Keep latest measureMode & handler accessible inside Three.js pointer event
+  const measureModeRef = useRef(measureMode);
+  measureModeRef.current = measureMode;
+  const onSelectPartRef = useRef(onSelectPart);
+  onSelectPartRef.current = onSelectPart;
+
   const [activeCam, setActiveCam] = useState('3/4');
+  const [measurePts, setMeasurePts] = useState([]); // Array of 0, 1, or 2 THREE.Vector3
 
   const specs = getTechnicalSpecs(config);
 
@@ -66,7 +170,6 @@ export default function Viewport3D({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Studio photography light rig
     const hemi = new THREE.HemisphereLight(0xfffaf2, 0xd8cec0, 1.05);
     scene.add(hemi);
 
@@ -96,7 +199,6 @@ export default function Viewport3D({
 
     lightsRef.current = { hemi, keyLight, fillLight, rimLight, techAmbient };
 
-    // Ground shadow catcher plane
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(18, 18),
       new THREE.ShadowMaterial({ opacity: 0.16 })
@@ -107,31 +209,30 @@ export default function Viewport3D({
     scene.add(floor);
     floorRef.current = floor;
 
-    // OrbitControls
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.minDistance = 0.65;
-    controls.maxDistance = 6.5;
+    controls.maxDistance = 6.8;
     controls.maxPolarAngle = Math.PI * 0.495;
     controls.target.set(0, 0.46, 0);
     controls.update();
     controlsRef.current = controls;
 
-    // Click-to-select raycasting (ignores drags)
+    // Click-to-select OR 3D Tape Measure raycasting
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let downPos = { x: 0, y: 0 };
 
     const onPointerDown = (e) => {
       downPos = { x: e.clientX, y: e.clientY };
-      camAnimRef.current = null; // Cancel camera preset glide on user interaction
+      camAnimRef.current = null;
     };
 
     const onPointerUp = (e) => {
       const dx = e.clientX - downPos.x;
       const dy = e.clientY - downPos.y;
-      if (Math.hypot(dx, dy) > 5) return; // Was a drag, not a click
+      if (Math.hypot(dx, dy) > 5) return;
 
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -145,24 +246,31 @@ export default function Viewport3D({
         .intersectObjects(group.children, true)
         .filter((h) => !h.object.userData?.isEdgeOverlay && h.object.isMesh);
 
+      if (measureModeRef.current) {
+        if (hits.length > 0) {
+          const hitPt = hits[0].point.clone();
+          setMeasurePts((prev) => (prev.length >= 2 ? [hitPt] : [...prev, hitPt]));
+        }
+        return;
+      }
+
       if (hits.length > 0) {
         const meta = hits[0].object.userData;
         if (meta?.partType) {
-          onSelectPart({
+          onSelectPartRef.current({
             type: meta.partType,
             id: meta.partId || null,
             label: meta.label || 'Pieza seleccionada',
           });
         }
       } else {
-        onSelectPart(null);
+        onSelectPartRef.current(null);
       }
     };
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // ResizeObserver for crisp responsive viewport
     const ro = new ResizeObserver(() => {
       if (!container) return;
       const w = container.clientWidth;
@@ -174,7 +282,6 @@ export default function Viewport3D({
     });
     ro.observe(container);
 
-    // Render loop
     let animId = 0;
     const animate = () => {
       animId = requestAnimationFrame(animate);
@@ -201,7 +308,7 @@ export default function Viewport3D({
     };
   }, []);
 
-  // 2. Rebuild parametric 3D furniture whenever config, mode, selection, openAmount, or explodeAmount changes
+  // 2. Rebuild parametric 3D furniture
   useEffect(() => {
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
@@ -224,13 +331,11 @@ export default function Viewport3D({
       floorRef.current.visible = !isTech;
     }
 
-    // Remove and dispose previous furniture group
     if (furnitureGroupRef.current) {
       scene.remove(furnitureGroupRef.current);
       furnitureGroupRef.current.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
         if (obj.material) {
-          // Do not dispose cached textures! Only dispose per-build materials
           if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
           else obj.material.dispose();
         }
@@ -247,7 +352,71 @@ export default function Viewport3D({
     furnitureGroupRef.current = nextGroup;
   }, [config, viewMode, selectedPart, openAmount, explodeAmount]);
 
-  // Smooth camera preset transition
+  // 3. Toggle 172 cm Human Scale Reference + Studio Wall
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+
+    if (scaleGroupRef.current) {
+      scene.remove(scaleGroupRef.current);
+      scaleGroupRef.current.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
+      scaleGroupRef.current = null;
+    }
+
+    if (showScaleRef) {
+      const sg = createScaleReferenceGroup(config.width * 0.01, config.depth * 0.01);
+      scene.add(sg);
+      scaleGroupRef.current = sg;
+    }
+  }, [showScaleRef, config.width, config.depth]);
+
+  // 4. Render 3D Tape Measure pins & connecting line
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+
+    if (measureGroupRef.current) {
+      scene.remove(measureGroupRef.current);
+      measureGroupRef.current.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
+      measureGroupRef.current = null;
+    }
+
+    if (!measureMode || measurePts.length === 0) return;
+
+    const mg = new THREE.Group();
+    const pinMat = new THREE.MeshBasicMaterial({ color: 0x9e3d33, depthTest: false });
+    const pinGeo = new THREE.SphereGeometry(0.015, 14, 12);
+
+    measurePts.forEach((pt) => {
+      const pin = new THREE.Mesh(pinGeo, pinMat);
+      pin.position.copy(pt);
+      pin.renderOrder = 999;
+      mg.add(pin);
+    });
+
+    if (measurePts.length === 2) {
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(measurePts);
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x9e3d33, depthTest: false });
+      const line = new THREE.Line(lineGeo, lineMat);
+      line.renderOrder = 998;
+      mg.add(line);
+    }
+
+    scene.add(mg);
+    measureGroupRef.current = mg;
+  }, [measureMode, measurePts]);
+
+  // Clear points when turning off measure mode
+  useEffect(() => {
+    if (!measureMode) setMeasurePts([]);
+  }, [measureMode]);
+
   const goToCameraPreset = (presetId) => {
     setActiveCam(presetId);
     const group = furnitureGroupRef.current;
@@ -259,7 +428,7 @@ export default function Viewport3D({
     box.getCenter(center);
     box.getSize(size);
     const maxDim = Math.max(size.x, size.y, size.z, 0.9);
-    const dist = maxDim * 2.05;
+    const dist = maxDim * (showScaleRef ? 2.45 : 2.05);
 
     let pos = new THREE.Vector3(center.x + dist * 0.62, center.y + dist * 0.28, center.z + dist * 0.92);
     let look = center.clone();
@@ -278,19 +447,53 @@ export default function Viewport3D({
     camAnimRef.current = { targetPos: pos, targetLook: look };
   };
 
+  // Compute active 3D measurement readout in cm
+  let measureReadout = null;
+  if (measurePts.length === 2) {
+    const a = measurePts[0];
+    const b = measurePts[1];
+    measureReadout = {
+      dist: Math.round(a.distanceTo(b) * 1000) / 10,
+      dx: Math.round(Math.abs(a.x - b.x) * 1000) / 10,
+      dy: Math.round(Math.abs(a.y - b.y) * 1000) / 10,
+      dz: Math.round(Math.abs(a.z - b.z) * 1000) / 10,
+    };
+  }
+
   return (
-    <div className="viewport-container" id="studio-viewport">
+    <div
+      className={`viewport-container ${measureMode ? 'measure-cursor' : ''}`}
+      id="studio-viewport"
+    >
       <div className="viewport-canvas-host" ref={hostRef} />
 
+      {/* 3D Tape Measure Readout Pill */}
+      {measureMode && (
+        <div className="measure-banner" role="status">
+          <Ruler size={14} />
+          {measureReadout ? (
+            <span>
+              <strong>{measureReadout.dist} cm</strong> (ΔX {measureReadout.dx} · ΔY {measureReadout.dy} · ΔZ{' '}
+              {measureReadout.dz} cm)
+            </span>
+          ) : measurePts.length === 1 ? (
+            <span>Hacé clic en el segundo punto del mueble para medir</span>
+          ) : (
+            <span>Cinta métrica 3D: hacé clic en dos puntos del mueble</span>
+          )}
+          {measurePts.length > 0 && (
+            <button type="button" title="Reiniciar medida" onClick={() => setMeasurePts([])}>
+              <RotateCcw size={13} />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Active 3D Selection Pill */}
-      {selectedPart && (
+      {!measureMode && selectedPart && (
         <div className="selection-indicator" role="status">
           <span>Editando: {selectedPart.label}</span>
-          <button
-            type="button"
-            title="Deseleccionar pieza"
-            onClick={() => onSelectPart(null)}
-          >
+          <button type="button" title="Deseleccionar pieza" onClick={() => onSelectPart(null)}>
             ×
           </button>
         </div>
@@ -309,10 +512,10 @@ export default function Viewport3D({
         </div>
       )}
 
-      {/* Bottom Floating HUD */}
+      {/* Bottom Floating HUD — Cleanly responsive for Desktop & Mobile */}
       <div className="viewport-hud-bottom">
-        {/* Camera Angles */}
-        <div className="hud-pill-group" role="group" aria-label="Ángulos de cámara">
+        {/* Camera + 3D Tools Group */}
+        <div className="hud-pill-group" role="group" aria-label="Cámara y herramientas 3D">
           {CAMERA_PRESETS.map((cam) => (
             <button
               key={cam.id}
@@ -324,6 +527,27 @@ export default function Viewport3D({
               {cam.label}
             </button>
           ))}
+          <span className="hud-divider" aria-hidden="true" />
+          <button
+            id="btn-toggle-measure"
+            type="button"
+            className={`hud-cam-btn hud-tool-btn ${measureMode ? 'active' : ''}`}
+            onClick={onToggleMeasureMode}
+            title="Cinta métrica 3D: medir entre dos puntos"
+          >
+            <Ruler size={13} />
+            <span>Medir</span>
+          </button>
+          <button
+            id="btn-toggle-scale"
+            type="button"
+            className={`hud-cam-btn hud-tool-btn ${showScaleRef ? 'active' : ''}`}
+            onClick={onToggleScaleRef}
+            title="Mostrar silueta de escala humana (172 cm) y pared de referencia"
+          >
+            <User size={13} />
+            <span>Escala</span>
+          </button>
         </div>
 
         {/* Interactive Open & Explode Sliders */}
@@ -357,7 +581,9 @@ export default function Viewport3D({
           <span className="dims-mono">
             {specs.totalWidth} × {specs.totalHeight} × {specs.totalDepth} cm
           </span>
-          <span className="dims-caption">Ancho × Alto × Prof. · Clic en pieza para editar</span>
+          <span className="dims-caption">
+            {showScaleRef ? 'Referencia humana: 172 cm' : 'Ancho × Alto × Prof.'}
+          </span>
         </div>
       </div>
     </div>
